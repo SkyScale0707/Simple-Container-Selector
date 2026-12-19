@@ -4,18 +4,33 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 /**
- * 一个自定义分类标签：稳定的内部 ID + 可修改的显示名称 + 允许存放的物品 ID 集合。
- * 通过 {@link SelectTags} 统一创建/修改/持久化。
+ * 一个自定义分类标签。
+ *
+ * <ul>
+ * <li>{@link #id}：稳定的内部标识（带命名空间的 {@link Identifier}），容器等数据只存它，
+ * 改名/改物品不影响已有引用。</li>
+ * <li>{@link #name}：可直接在游戏中显示的名称，使用 {@link Text} 而非 {@code String}，
+ * 可承载本地化键、颜色等样式，并可来自新建/改名时弹出输入框的用户输入
+ * （{@code Text.literal(input)}）。</li>
+ * <li>{@link #items}：该标签下允许存放的物品 ID 集合（物品注册名，如 {@code minecraft:stone}）。</li>
+ * </ul>
+ *
+ * <p>
+ * 本类只是数据模型；创建/删除/改名/增删物品由 {@link SelectTags} 统一管理（并触发保存）。
+ * </p>
  */
 public final class SelectTag {
 	private final Identifier id;
-	private String name;
+	private Text name;
 	private final Set<Identifier> items = new LinkedHashSet<>();
 
-	SelectTag(Identifier id, String name) {
+	public SelectTag(Identifier id, Text name) {
 		this.id = id;
 		this.name = name;
 	}
@@ -24,12 +39,13 @@ public final class SelectTag {
 		return id;
 	}
 
-	public String getName() {
+	/** 可直接用于界面/聊天显示的标签名称。 */
+	public Text getName() {
 		return name;
 	}
 
-	/** 仅由 {@link SelectTags} 调用（会同时 markDirty）。 */
-	void setName(String name) {
+	/** 仅由 {@link SelectTags} 调用（会同时触发保存）。 */
+	void setName(Text name) {
 		this.name = name;
 	}
 
@@ -37,12 +53,12 @@ public final class SelectTag {
 		return Collections.unmodifiableSet(items);
 	}
 
-	/** 仅由 {@link SelectTags} 调用（会同时 markDirty）。 */
+	/** 仅由 {@link SelectTags} 调用（会同时触发保存）。 */
 	boolean addItem(Identifier itemId) {
 		return items.add(itemId);
 	}
 
-	/** 仅由 {@link SelectTags} 调用（会同时 markDirty）。 */
+	/** 仅由 {@link SelectTags} 调用（会同时触发保存）。 */
 	boolean removeItem(Identifier itemId) {
 		return items.remove(itemId);
 	}
@@ -53,5 +69,18 @@ public final class SelectTag {
 		}
 		items.clear();
 		return true;
+	}
+
+	/** 判断物品堆叠是否属于该标签允许存放的物品。 */
+	public boolean matches(ItemStack stack) {
+		if (stack == null || stack.isEmpty()) {
+			return false;
+		}
+		return matches(Registries.ITEM.getId(stack.getItem()));
+	}
+
+	/** 判断物品 ID 是否属于该标签允许存放的物品。 */
+	public boolean matches(Identifier itemId) {
+		return itemId != null && items.contains(itemId);
 	}
 }

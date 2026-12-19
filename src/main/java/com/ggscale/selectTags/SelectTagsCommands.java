@@ -16,6 +16,7 @@ import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
@@ -99,23 +100,19 @@ public final class SelectTagsCommands {
 
 	private static int list(CommandContext<ServerCommandSource> context) {
 		ServerCommandSource source = context.getSource();
-		SelectTags tags = SelectTags.get(source.getServer());
+		SelectTags tags = SelectTags.get();
 		if (tags.size() == 0) {
 			source.sendFeedback(() -> Text.literal("当前没有任何分类标签，使用 /selecttags create <id> <名称> 创建。"), false);
 			return 0;
 		}
-		StringBuilder sb = new StringBuilder("分类标签（共 ").append(tags.size()).append(" 个）：");
+		MutableText message = Text.literal("分类标签（共 " + tags.size() + " 个）：");
 		tags.getTags().stream()
 				.sorted(Comparator.comparing(tag -> tag.getId().toString()))
-				.forEach(tag -> sb.append("\n- ")
-						.append(tag.getId())
-						.append(" | ")
+				.forEach(tag -> message
+						.append(Text.literal("\n- " + tag.getId() + " | "))
 						.append(tag.getName())
-						.append(" | ")
-						.append(tag.getItems().size())
-						.append(" 个物品"));
-		String message = sb.toString();
-		source.sendFeedback(() -> Text.literal(message), false);
+						.append(Text.literal(" | " + tag.getItems().size() + " 个物品")));
+		source.sendFeedback(() -> message, false);
 		return tags.size();
 	}
 
@@ -126,7 +123,7 @@ public final class SelectTagsCommands {
 			source.sendError(Text.literal("非法的标签 ID，请使用小写字母、数字、_ - . /（可带命名空间）。"));
 			return 0;
 		}
-		SelectTags tags = SelectTags.get(source.getServer());
+		SelectTags tags = SelectTags.get();
 		SelectTag tag = tags.getTag(id);
 		if (tag == null) {
 			source.sendError(Text.literal("标签不存在：" + id));
@@ -138,8 +135,11 @@ public final class SelectTagsCommands {
 						.sorted(Comparator.comparing(Identifier::toString))
 						.map(Identifier::toString)
 						.collect(Collectors.joining(", "));
-		String message = "标签 " + tag.getId() + "\n名称：" + tag.getName() + "\n物品（" + tag.getItems().size() + "）：" + items;
-		source.sendFeedback(() -> Text.literal(message), false);
+		String tail = "\n物品（" + tag.getItems().size() + "）：" + items;
+		MutableText message = Text.literal("标签 " + tag.getId() + "\n名称：")
+				.append(tag.getName())
+				.append(Text.literal(tail));
+		source.sendFeedback(() -> message, false);
 		return 1;
 	}
 
@@ -155,12 +155,13 @@ public final class SelectTagsCommands {
 			source.sendError(Text.literal("标签名称不能为空。"));
 			return 0;
 		}
-		SelectTags tags = SelectTags.get(source.getServer());
-		if (!tags.create(id, name)) {
+		SelectTags tags = SelectTags.get();
+		Text displayName = Text.literal(name);
+		if (!tags.create(id, displayName)) {
 			source.sendError(Text.literal("标签已存在：" + id));
 			return 0;
 		}
-		source.sendFeedback(() -> Text.literal("已创建标签 " + id + "（名称：" + name + "）。"), false);
+		source.sendFeedback(() -> Text.literal("已创建标签 " + id + "（名称：").append(displayName).append(Text.literal("）。")), false);
 		return 1;
 	}
 
@@ -171,7 +172,7 @@ public final class SelectTagsCommands {
 			source.sendError(Text.literal("非法的标签 ID。"));
 			return 0;
 		}
-		SelectTags tags = SelectTags.get(source.getServer());
+		SelectTags tags = SelectTags.get();
 		if (!tags.delete(id)) {
 			source.sendError(Text.literal("标签不存在：" + id));
 			return 0;
@@ -192,12 +193,13 @@ public final class SelectTagsCommands {
 			source.sendError(Text.literal("标签名称不能为空。"));
 			return 0;
 		}
-		SelectTags tags = SelectTags.get(source.getServer());
-		if (!tags.rename(id, name)) {
+		SelectTags tags = SelectTags.get();
+		Text displayName = Text.literal(name);
+		if (!tags.rename(id, displayName)) {
 			source.sendError(Text.literal("标签不存在：" + id));
 			return 0;
 		}
-		source.sendFeedback(() -> Text.literal("已将标签 " + id + " 重命名为 " + name + "。"), false);
+		source.sendFeedback(() -> Text.literal("已将标签 " + id + " 重命名为 ").append(displayName).append(Text.literal("。")), false);
 		return 1;
 	}
 
@@ -218,7 +220,7 @@ public final class SelectTagsCommands {
 			source.sendError(Text.literal("未知物品。"));
 			return 0;
 		}
-		SelectTags tags = SelectTags.get(source.getServer());
+		SelectTags tags = SelectTags.get();
 		if (tags.getTag(id) == null) {
 			source.sendError(Text.literal("标签不存在：" + id));
 			return 0;
@@ -240,7 +242,7 @@ public final class SelectTagsCommands {
 		}
 		Item item = ItemStackArgumentType.getItemStackArgument(context, "item").getItem();
 		Identifier itemId = Registries.ITEM.getId(item);
-		SelectTags tags = SelectTags.get(source.getServer());
+		SelectTags tags = SelectTags.get();
 		if (tags.getTag(id) == null) {
 			source.sendError(Text.literal("标签不存在：" + id));
 			return 0;
@@ -260,7 +262,7 @@ public final class SelectTagsCommands {
 			source.sendError(Text.literal("非法的标签 ID。"));
 			return 0;
 		}
-		SelectTags tags = SelectTags.get(source.getServer());
+		SelectTags tags = SelectTags.get();
 		if (tags.getTag(id) == null) {
 			source.sendError(Text.literal("标签不存在：" + id));
 			return 0;
