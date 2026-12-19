@@ -41,19 +41,20 @@ import org.jetbrains.annotations.Nullable;
  * <p>JSON 结构：</p>
  * <pre>{@code
  * {
- *   "tags": [
- *     {
- *       "id": "simple-container-selector:building_blocks",
- *       "name": "建筑方块",
- *       "items": ["minecraft:stone", "minecraft:oak_planks"]
- *     }
- *   ]
+ * "tags": [
+ * {
+ * "id": "simple-container-selector:building_blocks",
+ * "name": "建筑方块",
+ * "items": ["minecraft:stone", "minecraft:oak_planks"]
+ * }
+ * ]
  * }
  * }</pre>
  * <p>{@code name} 是 Minecraft 文本组件 JSON（普通字符串即字面文本，带样式时为对象），
  * 解析/序列化使用 {@link TextCodecs#CODEC}。任何 CRUD 修改都会立即写回文件。</p>
  *
- * <p>标签的 key 是带命名空间的 {@link Identifier}（例如 {@code simple-container-selector:building_blocks}），
+ * <p>标签的 key 是带命名空间的 {@link Identifier}（例如 {@code
+ * simple-container-selector:building_blocks}），
  * 容器数据只存这个 ID；物品集合是物品注册名（例如 {@code minecraft:stone}）。</p>
  */
 public class SelectTags {

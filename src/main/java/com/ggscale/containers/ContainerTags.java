@@ -2,6 +2,8 @@ package com.ggscale.containers;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.mojang.serialization.Codec;
+
 import com.ggscale.SimpleContainerSelector;
 import com.ggscale.selectTags.SelectTag;
 import com.ggscale.selectTags.SelectTags;
@@ -21,6 +23,7 @@ import net.minecraft.block.enums.ChestType;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.vehicle.ChestBoatEntity;
 import net.minecraft.entity.vehicle.ChestMinecartEntity;
+import net.minecraft.network.codec.PacketCodecs;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
@@ -56,6 +59,16 @@ public final class ContainerTags {
 					.persistent(Identifier.CODEC)
 					.syncWith(Identifier.PACKET_CODEC, AttachmentSyncPredicate.all()));
 
+	/** 「按标签分类/存入」开关的附件 ID。 */
+	public static final Identifier TAG_MODE_ATTACHMENT_ID = SimpleContainerSelector.id("tag_mode");
+
+	/** 每个容器一个布尔开关，未设置时视为 false（关闭）。 */
+	public static final AttachmentType<Boolean> TAG_MODE = AttachmentRegistry.<Boolean>create(
+			TAG_MODE_ATTACHMENT_ID,
+			builder -> builder
+					.persistent(Codec.BOOL)
+					.syncWith(PacketCodecs.BOOL, AttachmentSyncPredicate.all()));
+
 	private ContainerTags() {
 	}
 
@@ -63,7 +76,9 @@ public final class ContainerTags {
 	public static void register() {
 		// 引用静态字段即触发附件注册；此方法仅用于显式表达初始化时机。
 		@SuppressWarnings("unused")
-		AttachmentType<Identifier> ignored = CONTAINER_TAG;
+		AttachmentType<Identifier> ignoredTag = CONTAINER_TAG;
+		@SuppressWarnings("unused")
+		AttachmentType<Boolean> ignoredMode = TAG_MODE;
 	}
 
 	// ---------------------------------------------------------------------
@@ -129,6 +144,23 @@ public final class ContainerTags {
 		return getTag(blockEntity) != null;
 	}
 
+	/** 方块容器是否启用「按标签分类/存入」模式；未设置视为 false。 */
+	public static boolean isTagModeEnabled(BlockEntity blockEntity) {
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return false;
+		}
+		return Boolean.TRUE.equals(resolveBlockTarget(blockEntity).getAttached(TAG_MODE));
+	}
+
+	/** 设置方块容器的「按标签分类/存入」开关；不支持的容器返回 false。 */
+	public static boolean setTagModeEnabled(BlockEntity blockEntity, boolean enabled) {
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return false;
+		}
+		resolveBlockTarget(blockEntity).setAttached(TAG_MODE, enabled);
+		return true;
+	}
+
 	// ---------------------------------------------------------------------
 	// Entity（实体容器）
 	// ---------------------------------------------------------------------
@@ -173,6 +205,23 @@ public final class ContainerTags {
 	/** 实体容器是否已绑定标签（不校验标签是否仍存在）。 */
 	public static boolean hasTag(Entity entity) {
 		return getTag(entity) != null;
+	}
+
+	/** 实体容器是否启用「按标签分类/存入」模式；未设置视为 false。 */
+	public static boolean isTagModeEnabled(Entity entity) {
+		if (entity == null || !isSupported(entity)) {
+			return false;
+		}
+		return Boolean.TRUE.equals(entity.getAttached(TAG_MODE));
+	}
+
+	/** 设置实体容器的「按标签分类/存入」开关；不支持的容器返回 false。 */
+	public static boolean setTagModeEnabled(Entity entity, boolean enabled) {
+		if (entity == null || !isSupported(entity)) {
+			return false;
+		}
+		entity.setAttached(TAG_MODE, enabled);
+		return true;
 	}
 
 	// ---------------------------------------------------------------------
