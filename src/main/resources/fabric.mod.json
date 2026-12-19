@@ -1,31 +1,27 @@
 {
 	"schemaVersion": 1,
-	"id": "simple-selecter-by-ipn",
+	"id": "simple-container-selector",
 	"version": "${version}",
-	"name": "Simple Selecter by IPN",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"name": "Simple Container Selector",
+	"description": "Tag containers with an item category and deposit matching items from your inventory with one click. Container tags are stored server-side; buttons are injected into vanilla container screens.",
 	"authors": [
-		"Me!"
+		"ggscale"
 	],
-	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
-	},
-	"license": "CC0-1.0",
-	"icon": "assets/simple-selecter-by-ipn/icon.png",
+	"license": "MIT",
+	"icon": "assets/simple-container-selector/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"com.ggscale.SimpleSelecterByIPN"
+			"com.ggscale.SimpleContainerSelector"
 		],
 		"client": [
-			"com.ggscale.client.SimpleSelecterByIPNClient"
+			"com.ggscale.client.SimpleContainerSelectorClient"
 		]
 	},
 	"mixins": [
-		"simple-selecter-by-ipn.mixins.json",
+		"simple-container-selector.mixins.json",
 		{
-			"config": "simple-selecter-by-ipn.client.mixins.json",
+			"config": "simple-container-selector.client.mixins.json",
 			"environment": "client"
 		}
 	],

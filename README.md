@@ -1,4 +1,6 @@
-# Simple Selecter by IPN
+# Simple Container Selector
+
+简单容器分类 — a Fabric 1.21.1 mod that lets you tag containers with an item category and deposit matching items from your inventory with one click. Container tags are stored server-side; buttons are injected into vanilla container screens.
 
 ## Setup
 
@@ -6,4 +8,4 @@ For setup instructions, please see the [Fabric Documentation page](https://docs.
 
 ## License
 
-This template is available under the CC0 license. Feel free to learn from it and incorporate it in your own projects.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.

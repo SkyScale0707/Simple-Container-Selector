@@ -15,7 +15,7 @@ loom {
 	splitEnvironmentSourceSets()
 
 	mods {
-		"simple-selecter-by-ipn" {
+		"simple-container-selector" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
 		}
