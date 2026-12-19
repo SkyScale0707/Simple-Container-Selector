@@ -164,7 +164,7 @@ public final class ContainerScreenButtons {
 		client.setScreen(new ConfigTableScreen(screen, target, items));
 	}
 
-	/** 按当前容器标签，把玩家背包中匹配物品的槽位加入 QUICK_MOVE 限速队列。 */
+	/** 按当前容器标签，立即对玩家背包中匹配物品的槽位执行 QUICK_MOVE（无限速）。 */
 	private static void depositByTag(MinecraftClient client, ContainerTarget target) {
 		if (client.player == null) {
 			return;
@@ -200,7 +200,7 @@ public final class ContainerScreenButtons {
 					Text.translatable("message.simple-container-selector.no_items", tag.getName()), true);
 			return;
 		}
-		QuickMoveScheduler.enqueue(handler.syncId, slotIds, QuickMoveScheduler.DEFAULT_CLICKS_PER_TICK);
+		QuickMoveScheduler.quickMoveAll(handler.syncId, slotIds);
 		client.player.sendMessage(
 				Text.translatable("message.simple-container-selector.deposit_started", tag.getName(), slotIds.size()),
 				true);

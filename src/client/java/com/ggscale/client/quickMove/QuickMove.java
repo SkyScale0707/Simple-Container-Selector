@@ -79,8 +79,8 @@ public final class QuickMove {
 	}
 
 	/**
-	 * 立即依次对多个槽位执行 QUICK_MOVE（同一 tick 内全部发出）。
-	 * 适合少量槽位；大量槽位建议使用 {@link QuickMoveScheduler} 分 tick 限速发送。
+	 * 立即依次对多个槽位执行 QUICK_MOVE（同一帧内尽快全部发出，无限速）。
+	 * 若界面关闭或 syncId 改变会自动停止后续点击。
 	 *
 	 * @return 实际发起点击的次数
 	 */
