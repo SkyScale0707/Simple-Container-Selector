@@ -1,9 +1,11 @@
 package com.ggscale.client.gui;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 import com.ggscale.client.mixin.HandledScreenAccessor;
@@ -38,8 +40,10 @@ import net.minecraft.util.Identifier;
  * 仅在单人整合环境下、且服务端当前打开的是受支持容器时注入。
  */
 public final class ContainerScreenButtons {
-	/** 每个已注入按钮的屏幕 → 按钮列表，防止屏幕重新显示时重复注入。 */
-	private static final Map<Screen, List<IconButton>> INJECTED = new WeakHashMap<>();
+	/** 每个屏幕当前生效的按钮列表（afterRender 工具提示监听器动态读取它）。 */
+	private static final Map<Screen, List<IconButton>> ACTIVE_BUTTONS = new WeakHashMap<>();
+	/** 已给哪些屏幕注册过 afterRender 监听器（每个屏幕只注册一次，避免重复绘制 tooltip）。 */
+	private static final Set<Screen> TOOLTIP_HOOKED = Collections.newSetFromMap(new WeakHashMap<>());
 	private static final int VERTICAL_GAP = 16;
 	private static boolean registered = false;
 
@@ -58,13 +62,14 @@ public final class ContainerScreenButtons {
 		if (!(screen instanceof HandledScreen<?> handledScreen)) {
 			return;
 		}
-		if (INJECTED.containsKey(screen)) {
-			return;
-		}
 		ContainerTarget target = ClientContainerBridge.currentTarget();
 		if (target == null) {
+			ACTIVE_BUTTONS.remove(screen);
 			return;
 		}
+		// 注意：Screen 再次显示（如从 ConfigTableScreen 关闭返回）时，原版 Screen.init 会走
+		// initTabNavigation() -> clearAndInit() -> clearChildren()，清空之前的按钮；
+		// 因此这里每次 AFTER_INIT 都必须重新注入，而不能因为“注入过”就跳过。
 
 		HandledScreenAccessor accessor = (HandledScreenAccessor) handledScreen;
 		int buttonX = accessor.getScreenX() - 4 - GuiTextures.ICON_SIZE;
@@ -129,14 +134,21 @@ public final class ContainerScreenButtons {
 		buttons.add(exportButton);
 
 		Screens.getButtons(screen).addAll(buttons);
-		INJECTED.put(screen, buttons);
+		ACTIVE_BUTTONS.put(screen, buttons);
 
-		// 在 HandledScreen 完成全部绘制（槽位、物品）之后绘制按钮提示
-		ScreenEvents.afterRender(screen).register((s, context, mouseX, mouseY, tickDelta) -> {
-			for (IconButton button : buttons) {
-				button.drawTooltip(context, mouseX, mouseY);
-			}
-		});
+		// 在 HandledScreen 完成全部绘制（槽位、物品）之后绘制按钮提示；
+		// 每个屏幕只注册一次监听器，内部读取 ACTIVE_BUTTONS 以适配重新注入的新按钮。
+		if (TOOLTIP_HOOKED.add(screen)) {
+			ScreenEvents.afterRender(screen).register((s, context, mouseX, mouseY, tickDelta) -> {
+				List<IconButton> active = ACTIVE_BUTTONS.get(s);
+				if (active == null) {
+					return;
+				}
+				for (IconButton button : active) {
+					button.drawTooltip(context, mouseX, mouseY);
+				}
+			});
+		}
 	}
 
 	/** 收集当前打开容器内（非玩家背包槽位）已有的去重物品 ID，进入 config_table 草稿模式。 */
