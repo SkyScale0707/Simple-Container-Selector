@@ -2,6 +2,8 @@ package com.ggscale;
 
 import net.fabricmc.api.ModInitializer;
 
+import com.ggscale.selectTags.SelectTagsCommands;
+
 import net.minecraft.util.Identifier;
 
 import org.slf4j.Logger;
@@ -21,6 +23,7 @@ public class SimpleContainerSelector implements ModInitializer {
 		// However, some things (like resources) may still be uninitialized.
 		// Proceed with mild caution.
 
+		SelectTagsCommands.register();
 		LOGGER.info("Simple Container Selector initialized.");
 	}
 
