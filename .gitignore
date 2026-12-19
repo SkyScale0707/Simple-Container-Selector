@@ -47,3 +47,7 @@ simple-selecter-by-ipn-template-1.21.1.zip
 
 # reference source clones (read-only, for study only)
 reference/
+
+# .claude/ and .codex/ ,and maybe .dsh/
+.claude/
+.codex/
