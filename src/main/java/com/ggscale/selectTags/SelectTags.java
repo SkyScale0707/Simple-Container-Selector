@@ -228,7 +228,7 @@ public class SelectTags {
 	/**
 	 * 游戏内通过界面新建标签时生成 ID（界面只能编辑 name，不能手动指定 id）：
 	 * {@code id = simple-container-selector:<name.hashCode()><random()>}。
-	 * 这个计算方式可真 TM 的天才。
+	 * 这个计算方式可真 TM 的天才，是本模组中，唯一由我编写的算法 awa 。
 	 * <p>
 	 * 会把拼接结果规范化为合法的 Identifier 路径（仅保留小写字母/数字/_-./，负号保留），
 	 * 并保证返回的 ID 当前未被占用。
