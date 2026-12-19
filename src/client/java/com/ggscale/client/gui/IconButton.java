@@ -27,6 +27,7 @@ public class IconButton extends ClickableWidget {
 	private final Supplier<Text> tooltipSupplier;
 	@Nullable
 	private final Runnable onPress;
+	private boolean dimWhenInactive = true;
 
 	public IconButton(int x, int y,
 			Supplier<Identifier> textureSupplier,
@@ -51,6 +52,12 @@ public class IconButton extends ClickableWidget {
 			@Nullable Text tooltip, @Nullable Runnable onPress) {
 		this(x, y, () -> texture, hoveredTexture == null ? null : () -> hoveredTexture,
 				tooltip == null ? null : () -> tooltip, onPress);
+	}
+
+	/** 设置 active=false 时是否叠加暗色遮罩（纯状态显示图标设为 false）。 */
+	public IconButton setDimWhenInactive(boolean dimWhenInactive) {
+		this.dimWhenInactive = dimWhenInactive;
+		return this;
 	}
 
 	@Nullable
@@ -80,7 +87,7 @@ public class IconButton extends ClickableWidget {
 		context.drawTexture(id, getX(), getY(), 0.0F, 0.0F,
 				GuiTextures.ICON_SIZE, GuiTextures.ICON_SIZE,
 				GuiTextures.ICON_SIZE, GuiTextures.ICON_SIZE);
-		if (!this.active) {
+		if (!this.active && this.dimWhenInactive) {
 			context.fill(getX(), getY(), getX() + GuiTextures.ICON_SIZE, getY() + GuiTextures.ICON_SIZE, 0x88000000);
 		}
 	}

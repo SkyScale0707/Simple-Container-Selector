@@ -225,6 +225,40 @@ public class SelectTags {
 	// CRUD（name 使用 Text，以便直接显示 / 承载样式与本地化，也便于接收 GUI 输入框的文本）
 	// ---------------------------------------------------------------------
 
+	/**
+	 * 游戏内通过界面新建标签时生成 ID（界面只能编辑 name，不能手动指定 id）：
+	 * {@code id = simple-container-selector:<name.hashCode()><random()>}。
+	 * 这个计算方式可真 TM 的天才。
+	 * <p>
+	 * 会把拼接结果规范化为合法的 Identifier 路径（仅保留小写字母/数字/_-./，负号保留），
+	 * 并保证返回的 ID 当前未被占用。
+	 * </p>
+	 */
+	public static Identifier setIdWhileInGame(String name) {
+		String base = name == null ? "" : name;
+		for (int attempt = 0; attempt < 1000; attempt++) {
+			String raw = base.hashCode() + String.valueOf(Math.random());
+			StringBuilder path = new StringBuilder(raw.length());
+			for (int i = 0; i < raw.length(); i++) {
+				char c = Character.toLowerCase(raw.charAt(i));
+				if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+						|| c == '_' || c == '-' || c == '.' || c == '/') {
+					path.append(c);
+				}
+			}
+			String pathString = path.toString();
+			if (pathString.isEmpty()) {
+				continue;
+			}
+			Identifier candidate = Identifier.tryParse(SimpleContainerSelector.MOD_ID + ":" + pathString);
+			if (candidate != null && !INSTANCE.exists(candidate)) {
+				return candidate;
+			}
+		}
+		// 兜底（理论上不会到达）
+		return Identifier.of(SimpleContainerSelector.MOD_ID, "tag_" + System.nanoTime());
+	}
+
 	/** 创建标签；ID 已存在或名称为空时返回 false。 */
 	public boolean create(Identifier id, Text name) {
 		if (id == null || name == null || name.getString().isBlank() || tags.containsKey(id)) {

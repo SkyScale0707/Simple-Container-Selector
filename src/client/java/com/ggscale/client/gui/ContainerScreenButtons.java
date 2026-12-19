@@ -1,6 +1,7 @@
 package com.ggscale.client.gui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -18,18 +19,22 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
 /**
- * 给受支持的容器界面注入本模组的三个图标按钮：
+ * 在受支持的容器界面<b>左侧</b>注入一列图标按钮（自上而下）：
  * <ol>
- *   <li>{@code allow_sellecttags}：切换当前容器的「按标签分类/存入」开关；</li>
- *   <li>{@code add_tag}：打开 {@link TagsDisplayScreen} 为当前容器设置标签；</li>
- *   <li>{@code sort_by_tag}：按当前容器标签，把玩家背包中匹配的物品 QUICK_MOVE 存入容器。</li>
+ *   <li>状态显示：允许标签（标签模式开启）显示 {@code allow_use}，否则显示 {@code deny_use}（仅显示）；</li>
+ *   <li>allow_selector（{@code allow_sellecttags}）：切换当前容器的「按标签分类/存入」开关；</li>
+ *   <li>add_tags（{@code add_tag}）：打开合体 {@link ConfigTableScreen} 管理/选择标签；</li>
+ *   <li>sort_by_tag：按当前容器标签把玩家背包中匹配的物品 QUICK_MOVE 存入；</li>
+ *   <li>set_the_current_as_tag：导出当前容器已有物品为新标签 → 进入 {@link ConfigTableScreen} 草稿模式，
+ *       输入名称后点加号创建。</li>
  * </ol>
- * 按钮放在容器面板右侧外缘，垂直排列，避免遮挡槽位与 IPN 默认按钮区。
  * 仅在单人整合环境下、且服务端当前打开的是受支持容器时注入。
  */
 public final class ContainerScreenButtons {
@@ -62,46 +67,67 @@ public final class ContainerScreenButtons {
 		}
 
 		HandledScreenAccessor accessor = (HandledScreenAccessor) handledScreen;
-		int buttonX = accessor.getScreenX() + accessor.getBackgroundWidth() + 4;
-		buttonX = Math.min(buttonX, scaledWidth - 4 - GuiTextures.ICON_SIZE);
-		buttonX = Math.max(4, buttonX);
+		int buttonX = accessor.getScreenX() - 4 - GuiTextures.ICON_SIZE;
+		buttonX = Math.max(4, Math.min(buttonX, scaledWidth - 4 - GuiTextures.ICON_SIZE));
 		int buttonY = accessor.getScreenY() + 4;
 
-		IconButton toggleButton = new IconButton(buttonX, buttonY,
-				() -> target.isTagModeEnabled()
-						? GuiTextures.ALLOW_SELECT_TAGS_HIGHLIGHTED
-						: GuiTextures.ALLOW_SELECT_TAGS,
-				() -> GuiTextures.ALLOW_SELECT_TAGS_HIGHLIGHTED,
+		// 1. 状态显示（纯显示，不可点击）
+		IconButton statusIcon = new IconButton(buttonX, buttonY,
+				() -> target.isTagModeEnabled() ? GuiTextures.ALLOW_USE : GuiTextures.DENY_USE,
+				null,
 				() -> Text.translatable(target.isTagModeEnabled()
-						? "gui.simple-container-selector.toggle.on"
-						: "gui.simple-container-selector.toggle.off"),
+						? "gui.simple-container-selector.status.on"
+						: "gui.simple-container-selector.status.off"),
+				null);
+		statusIcon.active = false;
+		statusIcon.setDimWhenInactive(false);
+		buttonY += VERTICAL_GAP;
+
+		// 2. allow_selector：切换标签模式
+		IconButton allowSelectorButton = new IconButton(buttonX, buttonY,
+				GuiTextures.ALLOW_SELECT_TAGS,
+				GuiTextures.ALLOW_SELECT_TAGS_HIGHLIGHTED,
+				() -> Text.translatable(target.isTagModeEnabled()
+						? "gui.simple-container-selector.allow_selector.tooltip.on"
+						: "gui.simple-container-selector.allow_selector.tooltip.off"),
 				() -> target.setTagModeEnabled(!target.isTagModeEnabled()));
 		buttonY += VERTICAL_GAP;
 
-		IconButton setTagButton = new IconButton(buttonX, buttonY,
+		// 3. add_tags：打开合体配置界面
+		IconButton addTagsButton = new IconButton(buttonX, buttonY,
 				GuiTextures.ADD_TAG,
 				GuiTextures.ADD_TAG_HIGHLIGHTED,
 				() -> {
 					SelectTag tag = target.getSelectTag();
 					return tag == null
-							? Text.translatable("gui.simple-container-selector.set_tag.tooltip.none")
-							: Text.translatable("gui.simple-container-selector.set_tag.tooltip.current", tag.getName());
+							? Text.translatable("gui.simple-container-selector.add_tags.tooltip.none")
+							: Text.translatable("gui.simple-container-selector.add_tags.tooltip.current", tag.getName());
 				},
-				() -> client.setScreen(new TagsDisplayScreen(screen, target)));
+				() -> client.setScreen(new ConfigTableScreen(screen, target)));
 		buttonY += VERTICAL_GAP;
 
-		IconButton depositButton = new IconButton(buttonX, buttonY,
+		// 4. sort_by_tag：按标签存入
+		IconButton sortByTagButton = new IconButton(buttonX, buttonY,
 				GuiTextures.SORT_BY_TAG,
 				GuiTextures.SORT_BY_TAG_HIGHLIGHTED,
 				() -> Text.translatable("gui.simple-container-selector.deposit.tooltip"),
 				() -> depositByTag(client, target));
+		buttonY += VERTICAL_GAP;
+
+		// 5. set_the_current_as_tag：导出当前容器已有物品为新标签草稿
+		IconButton exportButton = new IconButton(buttonX, buttonY,
+				GuiTextures.SET_CURRENT_AS_TAG,
+				null,
+				Text.translatable("gui.simple-container-selector.set_current_as_tag.tooltip"),
+				() -> openDraftConfigFromContainer(client, screen, target));
 
 		List<IconButton> buttons = new ArrayList<>();
-		buttons.add(toggleButton);
-		buttons.add(setTagButton);
-		buttons.add(depositButton);
+		buttons.add(statusIcon);
+		buttons.add(allowSelectorButton);
+		buttons.add(addTagsButton);
+		buttons.add(sortByTagButton);
+		buttons.add(exportButton);
 
-		// Fabric Screen API：加入屏幕按钮列表即同时加入 drawables / selectables / children
 		Screens.getButtons(screen).addAll(buttons);
 		INJECTED.put(screen, buttons);
 
@@ -111,6 +137,31 @@ public final class ContainerScreenButtons {
 				button.drawTooltip(context, mouseX, mouseY);
 			}
 		});
+	}
+
+	/** 收集当前打开容器内（非玩家背包槽位）已有的去重物品 ID，进入 config_table 草稿模式。 */
+	private static void openDraftConfigFromContainer(MinecraftClient client, Screen screen, ContainerTarget target) {
+		LinkedHashSet<Identifier> items = new LinkedHashSet<>();
+		if (client.player != null) {
+			ScreenHandler handler = client.player.currentScreenHandler;
+			if (handler != null) {
+				PlayerInventory playerInventory = client.player.getInventory();
+				for (Slot slot : handler.slots) {
+					if (slot.inventory == playerInventory) {
+						continue;
+					}
+					ItemStack stack = slot.getStack();
+					if (stack.isEmpty()) {
+						continue;
+					}
+					Identifier itemId = Registries.ITEM.getId(stack.getItem());
+					if (itemId != null) {
+						items.add(itemId);
+					}
+				}
+			}
+		}
+		client.setScreen(new ConfigTableScreen(screen, target, items));
 	}
 
 	/** 按当前容器标签，把玩家背包中匹配物品的槽位加入 QUICK_MOVE 限速队列。 */
