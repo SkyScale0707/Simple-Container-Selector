@@ -38,6 +38,7 @@ public final class GuiTextures {
 	public static final Identifier SORT_BY_TAG = tex("textures/gui/sprites/sort_by_tag.png");
 	public static final Identifier SORT_BY_TAG_HIGHLIGHTED = tex("textures/gui/sprites/sort_by_tag_highlighted.png");
 	public static final Identifier SET_CURRENT_AS_TAG = tex("textures/gui/sprites/set_the_current_as_tag.png");
+	public static final Identifier SET_CURRENT_AS_TAG_HIGHLIGHTED = tex("textures/gui/sprites/set_the_current_as_tag_highlighted.png");
 	/** 状态显示：允许标签时显示 allow_use，否则 deny_use。 */
 	public static final Identifier ALLOW_USE = tex("textures/gui/sprites/allow_use.png");
 	public static final Identifier DENY_USE = tex("textures/gui/sprites/deny_use.png");

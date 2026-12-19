@@ -122,7 +122,7 @@ public final class ContainerScreenButtons {
 		// 5. set_the_current_as_tag：导出当前容器已有物品为新标签草稿
 		IconButton exportButton = new IconButton(buttonX, buttonY,
 				GuiTextures.SET_CURRENT_AS_TAG,
-				null,
+				GuiTextures.SET_CURRENT_AS_TAG_HIGHLIGHTED,
 				Text.translatable("gui.simple-container-selector.set_current_as_tag.tooltip"),
 				() -> openDraftConfigFromContainer(client, screen, target));
 
