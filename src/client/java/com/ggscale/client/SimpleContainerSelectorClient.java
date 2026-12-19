@@ -2,9 +2,11 @@ package com.ggscale.client;
 
 import net.fabricmc.api.ClientModInitializer;
 
+import com.ggscale.client.quickMove.QuickMoveScheduler;
+
 public class SimpleContainerSelectorClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
-		// This entrypoint is suitable for setting up client-specific logic, such as rendering.
+		QuickMoveScheduler.register();
 	}
 }
