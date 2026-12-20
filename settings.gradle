@@ -12,22 +12,4 @@ pluginManagement {
 // Should match your modid
 rootProject.name = 'simple-container-selector'
 
-// ---------------------------------------------------------------------------
-// 参考源码（reference/ 目录）：只读，仅供阅读与对照，不参与本模组构建
-//
-//   reference/InventoryProfilesNext-IPN/  IPN v2.2.5（MC 1.21.1 相关模块：
-//                                         platforms/fabric-1.21.1、
-//                                         platforms/shared-1.20.5+）
-//   reference/InventoryManagement/        Inventory Management 1.21 分支（MIT）
-//
-// 为什么这里不用 include / includeBuild：
-//   - IPN 是多加载器 Kotlin 工程，Inventory Management 是独立的多版本工程，
-//     都自带 settings/build 脚本以及 Loom / ForgeGradle / NeoGradle 插件。
-//   - includeBuild 会把它们接入组合构建并执行其构建脚本，拖慢同步甚至与本工程冲突。
-//   - include 会把它们当成当前工程的子项目，同样会加载其构建脚本。
-//   阅读源码本身不需要 Gradle 参与，直接在 IDE / 文件搜索里打开 reference/ 即可。
-//
-// 若后续需要 IPN 的公开 API（例如 @IPNGuiHint），那是作为二进制依赖
-// 加在 build.gradle 的 repositories / dependencies 里，而不是加在 settings.gradle。
-// 详见 .markdown/reference-sources.md。
-// ---------------------------------------------------------------------------
+
