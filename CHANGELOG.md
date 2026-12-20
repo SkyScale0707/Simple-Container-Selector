@@ -2,6 +2,30 @@
 
 ## CHANGELOG 就该让机器完成！所以本文件都由 Claude Code 进行维护
 
+## 1.2.1 - beta - 20.1 (2026-12-20)
+
+> Minecraft 1.21.1 / Fabric Loader 0.20.1 / Fabric API 0.116.19+1.21.1
+> 新增容器与告示牌之间的标签命名联动（注入 / 读取）。
+
+### 新增
+
+- **告示牌注入标签名称（`inject_text`）**
+  - 打开立式或墙式告示牌编辑界面（`SignEditScreen`，**忽略悬挂式**）时，若告示牌依附的方块容器已绑定标签，则在编辑界面左侧显示 `inject_text` 按钮。
+  - 依附容器支持：箱子、陷阱箱（同属 `ChestBlockEntity`）、木桶、潜影盒；墙式告示牌取其背面相邻方块，立式告示牌取其下方方块。
+  - 点击按钮后读取标签的纯文本名称（不含颜色/样式），按告示牌单行宽度上限（原版 `getMaxTextWidth()`，立式/墙式为 90px）逐码点截断，仅写入**第二行**（行索引 1，覆盖原内容），其余行保持不变；编辑光标移至第二行末尾，按原版方式完成编辑后自动保存。
+  - 新增客户端 Mixin `AbstractSignEditScreenAccessor`，用于访问告示牌编辑界面的方块实体、文本数组、当前行与选区管理器。
+  - 新增纹理 `textures/gui/sprites/inject_text.png` 与语言键 `gui.simple-container-selector.sign_edit.inject_tooltip`（中/英文）。
+
+- **`set_the_current_as_tag` 读取告示牌命名**
+  - 点击 `set_the_current_as_tag` 时（仅点击时扫描一次，避免额外性能开销）反向查找依附在当前容器上的立式/墙式告示牌，读取其第二行文本（优先正面，空白时回退背面）。
+  - 支持双箱（同时扫描主/副半箱）与多块告示牌；读取到的文本作为草稿模式 `config_table` 命名框的初始内容，供玩家继续编辑后再通过 `+` / `CRLF` 创建标签。
+  - 该联动仅为命名便利，**不是硬性绑定**，不会自动回写告示牌或随标签改名同步。
+
+### 变更
+
+- 新增 `SignTagText` 工具类提供告示牌命名读取方法 `getAttachedSignName(World, BlockPos)`。
+- `ConfigTableScreen` 草稿模式构造器支持传入初始命名文本（`draftName`），预填到命名框与草稿行。
+
 ## 1.2.0 - beta - 20.1 (2026-12-20)
 
 > Minecraft 1.21.1 / Fabric Loader 0.20.1 / Fabric API 0.116.19+1.21.1

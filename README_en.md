@@ -1,5 +1,7 @@
 # Simple Container Selector
 
+[English](README_en.md) | [简体中文](README.md) | [MIT LICENSE](LICENSE)
+
 ## Introduction
 
 **Simple Container Selector** is a container item sorting and management mod for **Minecraft 1.21.1 / Fabric**.
@@ -53,6 +55,16 @@ When a supported container is opened, 5 small 14×14 icons appear on the **left*
   - When the pointer is on the right (after clicking an item in the hotbar or the main display): click `+` to add the selected item to the current tag/draft and show it in the main display above; click an already-added item and then `−` to remove it;
   - Items already in the tag are marked with a translucent green overlay; the currently selected item is marked with a gold border.
 
+### Sign Naming Integration (`inject_text`)
+
+A two-way naming convenience between containers and signs (**not a hard binding**; nothing is synced automatically):
+
+- **Container → Sign (inject name)**:
+  - Place a standing or wall sign attached to a container that has a bound tag (or right-click an existing sign to edit it; **hanging signs are not supported**). Supported attached blocks: chests, trapped chests, barrels, and shulker boxes.
+  - An `inject_text` button appears on the left side of the sign edit screen; clicking it takes the tag's plain-text name (without colors/styles), truncates it to fit the sign's per-line width limit (vanilla 90px), and writes it to the **second line only** (overwriting its previous content); other lines are untouched. The edit is saved by vanilla when editing finishes.
+- **Sign → New tag on container (read name)**:
+  - When `set_the_current_as_tag` is clicked on a container with an attached sign, the mod scans attached standing/wall signs (both halves of a double chest are checked; front text first, falling back to back text), reads the second line, and pre-fills it into the name field of the draft `config_table` screen so it can be edited before creating the tag.
+
 ## Usage
 
 1. Place the mod JAR into the game's `mods` folder (Fabric Loader and Fabric API must be installed).
@@ -61,10 +73,11 @@ When a supported container is opened, 5 small 14×14 icons appear on the **left*
    - Enter a new tag name in the top name field and click `+` to create a tag (or left-click an existing tag);
    - Click an item in the bottom hotbar and then `+` to add it to the current tag; click an item in the main display above and then `−` to remove it;
    - Click **CRLF** to save the configuration and assign the currently selected tag to this container, automatically returning to the container screen.
-4. Alternatively, click the 5th button (`set_the_current_as_tag`) to directly export the items already in the container: enter a name in the name field and click `+`, or click **CRLF** directly, to create and apply the new tag.
+4. Alternatively, click the 5th button (`set_the_current_as_tag`) to directly export the items already in the container: enter a name in the name field and click `+`, or click **CRLF** directly, to create and apply the new tag. If the container has an attached standing/wall sign, the name field is pre-filled with the sign's second line for convenient editing.
 5. Click the 2nd button (`allow_selector`) to enable tag mode; the status icon changes to `allow_use` (green check).
 6. Click the 4th button (`sort_by_tag`); matching items in the inventory are moved into the container in one go; only deposits are performed—existing items in the container are never withdrawn.
-7. Press `Esc` to return from the configuration screen to the container screen; selecting a tag in the left column or creating one with `+` does not change the container binding until CRLF is clicked.
+7. **Sign name injection**: attach a standing or wall sign to a tagged chest / trapped chest / barrel / shulker box (or right-click an existing sign to edit it), then click the `inject_text` button on the left side of the sign edit screen; the tag name is truncated to the line width limit and written to the sign's second line.
+8. Press `Esc` to return from the configuration screen to the container screen; selecting a tag in the left column or creating one with `+` does not change the container binding until CRLF is clicked.
 
 > Tip: Depositing by tag requires the current container to have a **bound tag** and **tag mode enabled**; otherwise a message is shown above the hotbar.
 
