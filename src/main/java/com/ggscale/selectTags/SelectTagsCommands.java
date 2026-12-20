@@ -118,7 +118,7 @@ public final class SelectTagsCommands {
 				"§e/selecttags removeitem <id> <item> §7- 从标签移除物品",
 				"§e/selecttags clearitems <id> §7- 清空标签下的物品",
 				"§7说明：<id> 省略命名空间时自动补全为 " + SimpleContainerSelector.MOD_ID + ":<id>；",
-				"§7      <item> 支持物品 ID 与 Tab 补全；所有玩家均可使用本指令。");
+				"§7      <item> 支持物品 ID 与 Tab 补全");
 		source.sendFeedback(() -> Text.literal(message), false);
 		return 1;
 	}
@@ -239,12 +239,12 @@ public final class SelectTagsCommands {
 		}
 		Item item = ItemStackArgumentType.getItemStackArgument(context, "item").getItem();
 		if (item == Items.AIR) {
-			source.sendError(Text.literal("不能添加空气。"));
+			source.sendError(Text.literal("不能添加 滚木 。"));
 			return 0;
 		}
 		Identifier itemId = Registries.ITEM.getId(item);
 		if (itemId == null) {
-			source.sendError(Text.literal("未知物品。"));
+			source.sendError(Text.literal("未知物品：该物品不存在。"));
 			return 0;
 		}
 		SelectTags tags = SelectTags.get();
@@ -295,7 +295,7 @@ public final class SelectTagsCommands {
 			return 0;
 		}
 		if (!tags.clearItems(id)) {
-			source.sendFeedback(() -> Text.literal("标签 " + id + " 本来就没有物品。"), false);
+			source.sendFeedback(() -> Text.literal("标签 " + id + " 中不包含物品。"), false);
 			return 0;
 		}
 		source.sendFeedback(() -> Text.literal("已清空标签 " + id + " 的物品。"), false);
