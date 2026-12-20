@@ -40,6 +40,18 @@ When a supported container is opened, 5 small 14×14 icons appear on the **left*
 | 4 | `sort_by_tag` | **Deposit by tag**: moves matching items from the inventory into the container using vanilla `QUICK_MOVE` (deposit only, sent as fast as possible within the same frame) |
 | 5 | `set_the_current_as_tag` | **Exports items already in the current container** as a draft tag: opens the configuration screen pre-filled with the item types present in the container; name it and confirm to create a new tag |
 
+<p align="center">
+  <img src="screenshot/基础界面展示(4个按钮).png" alt="Left-side button column on the container screen" width="720">
+</p>
+
+<p align="center"><i>In-game view: the button column on the left side of the container screen (the top icon is the status display; the other 4 are clickable buttons; buttons on the right belong to other sorting mods installed alongside)</i></p>
+
+<p align="center">
+  <img src="screenshot/关闭tag分类效果.png" alt="Tag mode disabled state" width="720">
+</p>
+
+<p align="center"><i>When tag mode is disabled, the status icon turns into a red cross; hovering allow_selector shows the "Tag mode: OFF, click to enable" tooltip</i></p>
+
 ### Combined Tag Configuration Screen (`config_table`)
 
 - **Left column**: list of existing tag names (scrollable, with a scrollbar); clicking a tag selects it and shows/edits its items. In draft mode (entered via `set_the_current_as_tag`), a "New tag" draft row is shown at the top.
@@ -55,6 +67,18 @@ When a supported container is opened, 5 small 14×14 icons appear on the **left*
   - When the pointer is on the right (after clicking an item in the hotbar or the main display): click `+` to add the selected item to the current tag/draft and show it in the main display above; click an already-added item and then `−` to remove it;
   - Items already in the tag are marked with a translucent green overlay; the currently selected item is marked with a gold border.
 
+<p align="center">
+  <img src="screenshot/定义tag界面.png" alt="Tag configuration screen" width="720">
+</p>
+
+<p align="center"><i>Tag configuration screen: tag list on the left, name field and main item display on the right, player hotbar at the bottom, and the + / − / CRLF buttons at the top</i></p>
+
+<p align="center">
+  <img src="screenshot/定义tag界面(其他模组，这里以传送石碑为例子).png" alt="Defining a tag for modded items (Waystones example)" width="720">
+</p>
+
+<p align="center"><i>Items are chosen from the registry, so items from other mods can be tagged too (shown here with items from the Waystones mod)</i></p>
+
 ### Sign Naming Integration (`inject_text`)
 
 A two-way naming convenience between containers and signs (**not a hard binding**; nothing is synced automatically):
@@ -64,6 +88,12 @@ A two-way naming convenience between containers and signs (**not a hard binding*
   - An `inject_text` button appears on the left side of the sign edit screen; clicking it takes the tag's plain-text name (without colors/styles), truncates it to fit the sign's per-line width limit (vanilla 90px), and writes it to the **second line only** (overwriting its previous content); other lines are untouched. The edit is saved by vanilla when editing finishes.
 - **Sign → New tag on container (read name)**:
   - When `set_the_current_as_tag` is clicked on a container with an attached sign, the mod scans attached standing/wall signs (both halves of a double chest are checked; front text first, falling back to back text), reads the second line, and pre-fills it into the name field of the draft `config_table` screen so it can be edited before creating the tag.
+
+<p align="center">
+  <img src="screenshot/tag命名注入命名牌效果展示.png" alt="Sign name injection button in the sign edit screen" width="720">
+</p>
+
+<p align="center"><i>The inject_text button on the left side of the sign edit screen: hovering shows "Inject tag name ..., writes the name to the second sign line"; clicking writes the attached container's tag name into the second line</i></p>
 
 ## Usage
 
