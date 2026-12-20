@@ -17,12 +17,16 @@ import net.minecraft.util.Identifier;
 /**
  * 当前打开的容器目标的统一封装（服务端对象），支持方块容器与实体容器。
  *
- * <p>用于把 {@link ScreenHandler} 解析回承载标签附件的 {@link BlockEntity} / {@link Entity}：
- * 遍历菜单槽位的 {@link Slot#inventory}；双箱的 {@link DoubleInventory} 通过
+ * <p>
+ * 用于把 {@link ScreenHandler} 解析回承载标签附件的 {@link BlockEntity} / {@link Entity}：
+ * 遍历菜单槽位的 {@link Slot#inventory}；大箱子的 {@link DoubleInventory} 通过
  * {@link DoubleInventoryAccessor} 取出两半并取受支持的箱子方块实体
- * （写回时 {@link ContainerTags} 会自动归一化到主半箱）。</p>
+ * （写回时 {@link ContainerTags} 会自动归一化到主半箱）。
+ * </p>
  *
- * <p>只处理被 {@link ContainerTags#isSupported} 认可的容器；玩家背包、熔炉等返回 null。</p>
+ * <p>
+ * 只处理被 {@link ContainerTags#isSupported} 认可的容器；玩家背包、熔炉等返回 null。
+ * </p>
  */
 public final class ContainerTarget {
 	@Nullable

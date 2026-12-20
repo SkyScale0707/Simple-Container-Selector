@@ -32,15 +32,18 @@ import net.minecraft.world.World;
  * 容器与 {@link SelectTag} 的绑定关系存储。
  *
  * <p>
- * 容器的标签不是按坐标保存，而是挂在容器对象自身上（服务端权威、随存档持久化）：
+ * 容器的标签需要挂在容器对象自身上（服务端权威、随存档持久化）。
+ * 在和 deepseek 彻夜长谈中，她不止一次建议我：将 selectTag 和 容器实体的 pos
+ * 绑定在一起，但都被我否决了。毕竟，没人喜欢将这么重要的数据标签绑定在一个无法移动的坐标上。万一有人希望使用活塞推动箱子或木桶呢？由此，最终我没有采纳
+ * deepseek 的建议，纵使这样会违背我开发这个模组的初衷，即设计一个纯 client 模组，像 一键背包整理Next 那样。
  * <ul>
  * <li>方块容器（箱子/陷阱箱、木桶、潜影盒）：挂在 {@link BlockEntity} 的持久化附件上；</li>
  * <li>实体容器（运输矿车、箱船）：挂在 {@link Entity} 的持久化附件上，实体移动/区块卸载后仍然保留；</li>
- * <li>双箱：两个半箱统一读写<b>主半箱</b>（原版 {@code FIRST} 那半）上的附件，因此两半始终一致。</li>
+ * <li>大箱子：两个半箱统一读写<b>主半箱</b>（原版 {@code FIRST} 那半）上的附件，因此两半始终一致。</li>
  * </ul>
  *
  * <p>
- * 容器里只存标签的稳定 ID（{@link Identifier}），不存物品列表；修改标签名称或物品集合不影响已有容器绑定。
+ * 容器里只存标签的稳定 ID（{@link Identifier}），不存物品列表，依据 ID 索引；修改标签名称或物品集合不影响已有容器绑定。
  * 附件通过 {@link AttachmentRegistry} 注册为「持久化 + 同步到客户端」，客户端界面也能直接读到当前容器的标签。
  * </p>
  *
@@ -59,7 +62,7 @@ public final class ContainerTags {
 					.persistent(Identifier.CODEC)
 					.syncWith(Identifier.PACKET_CODEC, AttachmentSyncPredicate.all()));
 
-	/** 「按标签分类/存入」开关的附件 ID。 */
+	/** “按标签分类/存入” 开关的附件 ID。 */
 	public static final Identifier TAG_MODE_ATTACHMENT_ID = SimpleContainerSelector.id("tag_mode");
 
 	/** 每个容器一个布尔开关，未设置时视为 false（关闭）。 */
@@ -81,11 +84,9 @@ public final class ContainerTags {
 		AttachmentType<Boolean> ignoredMode = TAG_MODE;
 	}
 
-	// ---------------------------------------------------------------------
 	// 支持的容器类型
-	// ---------------------------------------------------------------------
 
-	/** 当前 {@link BlockEntity} 是否为支持绑定标签的方块容器（含陷阱箱、双箱）。 */
+	/** 当前 {@link BlockEntity} 是否为支持绑定标签的方块容器（含陷阱箱、大箱子）。 */
 	public static boolean isSupported(BlockEntity blockEntity) {
 		return blockEntity instanceof ChestBlockEntity
 				|| blockEntity instanceof BarrelBlockEntity
@@ -98,9 +99,7 @@ public final class ContainerTags {
 				|| entity instanceof ChestBoatEntity;
 	}
 
-	// ---------------------------------------------------------------------
-	// BlockEntity（方块容器）
-	// ---------------------------------------------------------------------
+	// BlockEntity（此处标明为 ChestEntity 方块容器）
 
 	/** 读取方块容器绑定的标签 ID；未绑定或容器类型不支持时返回 null。 */
 	@Nullable
@@ -144,7 +143,7 @@ public final class ContainerTags {
 		return getTag(blockEntity) != null;
 	}
 
-	/** 方块容器是否启用「按标签分类/存入」模式；未设置视为 false。 */
+	/** 方块容器是否启用 ”按标签分类/存入“ 模式；未设置视为 false。 */
 	public static boolean isTagModeEnabled(BlockEntity blockEntity) {
 		if (blockEntity == null || !isSupported(blockEntity)) {
 			return false;
@@ -152,7 +151,7 @@ public final class ContainerTags {
 		return Boolean.TRUE.equals(resolveBlockTarget(blockEntity).getAttached(TAG_MODE));
 	}
 
-	/** 设置方块容器的「按标签分类/存入」开关；不支持的容器返回 false。 */
+	/** 设置方块容器的 “按标签分类/存入” 开关；不支持的容器返回 false。 */
 	public static boolean setTagModeEnabled(BlockEntity blockEntity, boolean enabled) {
 		if (blockEntity == null || !isSupported(blockEntity)) {
 			return false;
@@ -161,9 +160,7 @@ public final class ContainerTags {
 		return true;
 	}
 
-	// ---------------------------------------------------------------------
-	// Entity（实体容器）
-	// ---------------------------------------------------------------------
+	// Entity（此处为实体容器）
 
 	/** 读取实体容器绑定的标签 ID；未绑定或容器类型不支持时返回 null。 */
 	@Nullable
@@ -207,7 +204,7 @@ public final class ContainerTags {
 		return getTag(entity) != null;
 	}
 
-	/** 实体容器是否启用「按标签分类/存入」模式；未设置视为 false。 */
+	/** 实体容器是否启用 “按标签分类/存入” 模式；未设置视为 false。 */
 	public static boolean isTagModeEnabled(Entity entity) {
 		if (entity == null || !isSupported(entity)) {
 			return false;
@@ -215,7 +212,7 @@ public final class ContainerTags {
 		return Boolean.TRUE.equals(entity.getAttached(TAG_MODE));
 	}
 
-	/** 设置实体容器的「按标签分类/存入」开关；不支持的容器返回 false。 */
+	/** 设置实体容器的 “按标签分类/存入” 开关；不支持的容器返回 false。 */
 	public static boolean setTagModeEnabled(Entity entity, boolean enabled) {
 		if (entity == null || !isSupported(entity)) {
 			return false;
@@ -224,9 +221,7 @@ public final class ContainerTags {
 		return true;
 	}
 
-	// ---------------------------------------------------------------------
 	// DoubleChest（大箱子）
-	// ---------------------------------------------------------------------
 
 	/** 把方块容器解析为实际承载附件的对象：大箱子统一到主半箱，其余容器返回自身。 */
 	private static BlockEntity resolveBlockTarget(BlockEntity blockEntity) {
