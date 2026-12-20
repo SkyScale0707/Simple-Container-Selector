@@ -26,12 +26,13 @@ import net.minecraft.util.Identifier;
 /**
  * 在受支持的容器界面<b>左侧</b>注入一列图标按钮（自上而下）：
  * <ol>
- *   <li>状态显示：允许标签（标签模式开启）显示 {@code allow_use}，否则显示 {@code deny_use}（仅显示）；</li>
- *   <li>allow_selector（{@code allow_sellecttags}）：切换当前容器的「按标签分类/存入」开关；</li>
- *   <li>add_tags（{@code add_tag}）：打开合体 {@link ConfigTableScreen} 管理/选择标签；</li>
- *   <li>sort_by_tag：按当前容器标签把玩家背包中匹配的物品 QUICK_MOVE 存入；</li>
- *   <li>set_the_current_as_tag：导出当前容器已有物品为新标签 → 进入 {@link ConfigTableScreen} 草稿模式，
- *       输入名称后点加号创建。</li>
+ * <li>状态显示：允许标签（标签模式开启）显示 {@code allow_use}，否则显示 {@code deny_use}（仅显示）；</li>
+ * <li>allow_selector（{@code allow_sellecttags}）：切换当前容器的「按标签分类/存入」开关；</li>
+ * <li>add_tags（{@code add_tag}）：打开合体 {@link ConfigTableScreen} 管理/选择标签；</li>
+ * <li>sort_by_tag：按当前容器标签把玩家背包中匹配的物品 QUICK_MOVE 存入；</li>
+ * <li>set_the_current_as_tag：导出当前容器已有物品为新标签 → 进入 {@link ConfigTableScreen}
+ * 草稿模式，
+ * 输入名称后点加号创建。</li>
  * </ol>
  * 仅在单人整合环境下、且服务端当前打开的是受支持容器时注入。
  */
@@ -97,7 +98,8 @@ public final class ContainerScreenButtons {
 					SelectTag tag = target.getSelectTag();
 					return tag == null
 							? Text.translatable("gui.simple-container-selector.add_tags.tooltip.none")
-							: Text.translatable("gui.simple-container-selector.add_tags.tooltip.current", tag.getName());
+							: Text.translatable("gui.simple-container-selector.add_tags.tooltip.current",
+									tag.getName());
 				},
 				() -> client.setScreen(new ConfigTableScreen(screen, target)));
 		buttonY += VERTICAL_GAP;
@@ -159,7 +161,13 @@ public final class ContainerScreenButtons {
 				}
 			}
 		}
-		client.setScreen(new ConfigTableScreen(screen, target, items));
+		// 反向编辑：若张贴有告示牌，读取文本预注入name命名框中
+		// 为节省性能开支，仅在点击 set_the_current_as_tag 时扫描依附告示牌，读取其第二行作为命名建议
+		String signName = null;
+		if (client.world != null && target.getBlockEntity() != null) {
+			signName = SignTagText.getAttachedSignName(client.world, target.getBlockEntity().getPos());
+		}
+		client.setScreen(new ConfigTableScreen(screen, target, items, signName));
 	}
 
 	/** 按当前容器标签，立即对玩家背包中匹配物品的槽位执行 QUICK_MOVE（无限速）。 */

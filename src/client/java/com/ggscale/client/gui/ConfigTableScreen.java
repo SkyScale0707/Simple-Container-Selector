@@ -98,6 +98,8 @@ public class ConfigTableScreen extends Screen {
 	private final Screen parent;
 	private final ContainerTarget target;
 	private final LinkedHashSet<Identifier> draftItems = new LinkedHashSet<>();
+	@Nullable
+	private final String draftName;
 
 	private boolean draftMode;
 	@Nullable
@@ -117,7 +119,7 @@ public class ConfigTableScreen extends Screen {
 
 	/** 正常模式：从容器界面的 add_tags 打开，编辑/选择已有标签。 */
 	public ConfigTableScreen(Screen parent, ContainerTarget target) {
-		this(parent, target, null);
+		this(parent, target, null, null);
 	}
 
 	/**
@@ -125,9 +127,19 @@ public class ConfigTableScreen extends Screen {
 	 *                     （由 set_the_current_as_tag 从当前容器导出）
 	 */
 	public ConfigTableScreen(Screen parent, ContainerTarget target, @Nullable Collection<Identifier> draftItemIds) {
+		this(parent, target, draftItemIds, null);
+	}
+
+	/**
+	 * @param draftItemIds 非 null 时进入草稿模式（见上）
+	 * @param draftName 草稿模式的初始命名文本（由点击 set_the_current_as_tag 时从依附告示牌第二行读取）
+	 */
+	public ConfigTableScreen(Screen parent, ContainerTarget target,
+			@Nullable Collection<Identifier> draftItemIds, @Nullable String draftName) {
 		super(Text.translatable("gui.simple-container-selector.config_table.title"));
 		this.parent = parent;
 		this.target = target;
+		this.draftName = draftName;
 		if (draftItemIds != null) {
 			this.draftMode = true;
 			this.draftItems.addAll(draftItemIds);
@@ -249,7 +261,9 @@ public class ConfigTableScreen extends Screen {
 		}
 		this.loadingName = true;
 		try {
-			if (this.draftMode || this.selectedTagId == null) {
+			if (this.draftMode) {
+				this.nameField.setText(this.draftName == null ? "" : this.draftName);
+			} else if (this.selectedTagId == null) {
 				this.nameField.setText("");
 			} else {
 				SelectTag tag = currentTag();
