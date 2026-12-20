@@ -42,6 +42,8 @@ public final class GuiTextures {
 	/** 状态显示：允许标签时显示 allow_use，否则 deny_use。 */
 	public static final Identifier ALLOW_USE = tex("textures/gui/sprites/allow_use.png");
 	public static final Identifier DENY_USE = tex("textures/gui/sprites/deny_use.png");
+	/** 告示牌编辑界面「注入标签名称」按钮。 */
+	public static final Identifier INJECT_TEXT = tex("textures/gui/sprites/inject_text.png");
 
 	public static final int ICON_SIZE = 14;
 }
