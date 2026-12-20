@@ -165,4 +165,4 @@
 
 ## LICENSE
 
-本项目基于 [MIT License](LICENSE) 开源，Copyright (c) 2026 ggscale。
+本项目基于 [MIT License](LICENSE) 开源，Copyright (c) 2026 SkyScale0707。

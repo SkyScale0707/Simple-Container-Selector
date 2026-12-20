@@ -163,4 +163,4 @@ Example (`/data get block <x> <y> <z>`):
 
 ## LICENSE
 
-This project is licensed under the [MIT License](LICENSE), Copyright (c) 2026 ggscale.
+This project is licensed under the [MIT License](LICENSE), Copyright (c) 2026 SkyScale0707.
