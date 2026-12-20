@@ -1,5 +1,7 @@
 # Simple Container Selector（简单容器分类）
 
+[简体中文](README.md) | [English](README_en.md) | [MIT LICENSE](LICENSE)
+
 ## 模组简介
 
 **Simple Container Selector（简单容器分类）** 是一个面向 **Minecraft 1.21.1 / Fabric** 的容器物品分类整理模组。
