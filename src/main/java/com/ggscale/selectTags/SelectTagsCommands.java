@@ -24,6 +24,7 @@ import net.minecraft.util.Identifier;
  * 游戏内管理分类标签的命令：{@code /selecttags ...}
  *
  * <pre>
+ * /selecttags -help                                 列出所有子命令的使用方法
  * /selecttags list                                  列出所有标签
  * /selecttags show &lt;id&gt;                             查看标签详情
  * /selecttags create &lt;id&gt; &lt;name...&gt;                 创建标签
@@ -35,10 +36,11 @@ import net.minecraft.util.Identifier;
  * </pre>
  *
  * 其中 {@code <id>} 省略命名空间时自动补全为 {@code simple-container-selector:<id>}。
- * 修改类子命令需要 OP 权限等级 2；{@code list}/{@code show} 所有玩家可用。
+ * 本命令为普通游戏内命令，非作弊/非 OP 也可使用：权限等级为 0，所有玩家均可执行。
  */
 public final class SelectTagsCommands {
-	private static final int REQUIRED_PERMISSION_LEVEL = 2;
+	/** 显然，这个命令就是为生存打造的，所以其等级必须为0. */
+	private static final int REQUIRED_PERMISSION_LEVEL = 0;
 
 	private SelectTagsCommands() {
 	}
@@ -46,6 +48,8 @@ public final class SelectTagsCommands {
 	public static void register() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
 				CommandManager.literal("selecttags")
+						.then(CommandManager.literal("-help")
+								.executes(SelectTagsCommands::help))
 						.then(CommandManager.literal("list")
 								.executes(SelectTagsCommands::list))
 						.then(CommandManager.literal("show")
@@ -68,18 +72,19 @@ public final class SelectTagsCommands {
 						.then(CommandManager.literal("additem")
 								.requires(SelectTagsCommands::hasPermission)
 								.then(CommandManager.argument("id", StringArgumentType.word())
-										.then(CommandManager.argument("item", ItemStackArgumentType.itemStack(registryAccess))
+										.then(CommandManager
+												.argument("item", ItemStackArgumentType.itemStack(registryAccess))
 												.executes(SelectTagsCommands::addItem))))
 						.then(CommandManager.literal("removeitem")
 								.requires(SelectTagsCommands::hasPermission)
 								.then(CommandManager.argument("id", StringArgumentType.word())
-										.then(CommandManager.argument("item", ItemStackArgumentType.itemStack(registryAccess))
+										.then(CommandManager
+												.argument("item", ItemStackArgumentType.itemStack(registryAccess))
 												.executes(SelectTagsCommands::removeItem))))
 						.then(CommandManager.literal("clearitems")
 								.requires(SelectTagsCommands::hasPermission)
 								.then(CommandManager.argument("id", StringArgumentType.word())
-										.executes(SelectTagsCommands::clearItems)))
-		));
+										.executes(SelectTagsCommands::clearItems)))));
 	}
 
 	private static boolean hasPermission(ServerCommandSource source) {
@@ -96,6 +101,26 @@ public final class SelectTagsCommands {
 			trimmed = SimpleContainerSelector.MOD_ID + ":" + trimmed;
 		}
 		return Identifier.tryParse(trimmed);
+	}
+
+	/** /selecttags -help：列出所有子命令的使用方法。 */
+	private static int help(CommandContext<ServerCommandSource> context) {
+		ServerCommandSource source = context.getSource();
+		String message = String.join("\n",
+				"§6===== /selecttags 指令帮助 =====",
+				"§e/selecttags -help §7- 显示本帮助",
+				"§e/selecttags list §7- 列出所有标签",
+				"§e/selecttags show <id> §7- 查看标签详情",
+				"§e/selecttags create <id> <name...> §7- 创建标签",
+				"§e/selecttags delete <id> §7- 删除标签",
+				"§e/selecttags rename <id> <name...> §7- 修改标签名称",
+				"§e/selecttags additem <id> <item> §7- 向标签添加允许存放的物品",
+				"§e/selecttags removeitem <id> <item> §7- 从标签移除物品",
+				"§e/selecttags clearitems <id> §7- 清空标签下的物品",
+				"§7说明：<id> 省略命名空间时自动补全为 " + SimpleContainerSelector.MOD_ID + ":<id>；",
+				"§7      <item> 支持物品 ID 与 Tab 补全；所有玩家均可使用本指令。");
+		source.sendFeedback(() -> Text.literal(message), false);
+		return 1;
 	}
 
 	private static int list(CommandContext<ServerCommandSource> context) {
@@ -161,7 +186,8 @@ public final class SelectTagsCommands {
 			source.sendError(Text.literal("标签已存在：" + id));
 			return 0;
 		}
-		source.sendFeedback(() -> Text.literal("已创建标签 " + id + "（名称：").append(displayName).append(Text.literal("）。")), false);
+		source.sendFeedback(() -> Text.literal("已创建标签 " + id + "（名称：").append(displayName).append(Text.literal("）。")),
+				false);
 		return 1;
 	}
 
@@ -199,7 +225,8 @@ public final class SelectTagsCommands {
 			source.sendError(Text.literal("标签不存在：" + id));
 			return 0;
 		}
-		source.sendFeedback(() -> Text.literal("已将标签 " + id + " 重命名为 ").append(displayName).append(Text.literal("。")), false);
+		source.sendFeedback(() -> Text.literal("已将标签 " + id + " 重命名为 ").append(displayName).append(Text.literal("。")),
+				false);
 		return 1;
 	}
 

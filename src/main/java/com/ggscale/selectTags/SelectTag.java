@@ -10,20 +10,20 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 /**
- * 一个自定义分类标签。
+ * @Class SelectTag : 选择标签的数据模型
  *
- * <ul>
- * <li>{@link #id}：稳定的内部标识（带命名空间的 {@link Identifier}），容器等数据只存它，
- * 改名/改物品不影响已有引用。</li>
- * <li>{@link #name}：可直接在游戏中显示的名称，使用 {@link Text} 而非 {@code String}，
- * 可承载本地化键、颜色等样式，并可来自新建/改名时弹出输入框的用户输入
- * （{@code Text.literal(input)}）。</li>
- * <li>{@link #items}：该标签下允许存放的物品 ID 集合（物品注册名，如 {@code minecraft:stone}）。</li>
- * </ul>
+ *        <ul>
+ *        <li>{@link #id}：稳定的内部标识（带命名空间的
+ *        {@link Identifier}），是容器识别标签的索引。改名/改物品不影响已有引用。</li>
+ *        <li>{@link #name}：可直接在游戏中显示的标签名称，使用 {@link Text}
+ *        而非{@code String}，可承载本地化键、颜色等样式，并可在游戏中直接输入创建/更改。</li>
+ *        <li>{@link #items}：该标签下允许存放的物品 ID 集合（物品注册名，如
+ *        {@code minecraft:stone}）。</li>
+ *        </ul>
  *
- * <p>
- * 本类只是数据模型；创建/删除/改名/增删物品由 {@link SelectTags} 统一管理（并触发保存）。
- * </p>
+ *        <p>
+ *        本类只是数据模型；创建/删除/改名/增删物品由 {@link SelectTags} 统一管理与存储。
+ *        </p>
  */
 public final class SelectTag {
 	private final Identifier id;
@@ -39,7 +39,7 @@ public final class SelectTag {
 		return id;
 	}
 
-	/** 可直接用于界面/聊天显示的标签名称。 */
+	/** 可直接用于界面/聊天显示标签名称。 */
 	public Text getName() {
 		return name;
 	}
@@ -63,6 +63,7 @@ public final class SelectTag {
 		return items.remove(itemId);
 	}
 
+	/** 仅由 {@link SelectTags} 调用（会同时触发保存）。 */
 	boolean clearItems() {
 		if (items.isEmpty()) {
 			return false;
