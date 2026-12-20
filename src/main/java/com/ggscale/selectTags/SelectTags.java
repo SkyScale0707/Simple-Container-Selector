@@ -239,6 +239,16 @@ public class SelectTags {
 	}
 
 	/**
+	 * @brief 立即将当前标签表写回配置文件（显式保存）。
+	 *
+	 * @details 用于 GUI 点击「保存并应用（CRLF）」等需要明确落盘的时机；
+	 * 与每次 CRUD 自动调用的内部保存等价。
+	 */
+	public void saveNow() {
+		save();
+	}
+
+	/**
 	 * @brief 从 JSON 对象中读取字符串字段。
 	 * @param object 源 JSON 对象。
 	 * @param key    字段名。

@@ -61,11 +61,13 @@ public class ConfigTableScreen extends Screen {
 	private static final int ROW_HEIGHT = 14;
 	private static final int LEFT_MIN_THUMB = 16;
 
-	// ---- 纹理中烘焙的加/减号按钮 ----
+	// ---- 纹理中烘焙的按钮：加号、减号、CRLF（保存并应用/返回）----
 	private static final int PLUS_X = 114;
 	private static final int PLUS_Y = 6;
 	private static final int MINUS_X = 130;
 	private static final int MINUS_Y = 6;
+	private static final int CRLF_X = 146;
+	private static final int CRLF_Y = 6;
 	private static final int BAKED_BUTTON_SIZE = 14;
 
 	// ---- 右栏（原 config_table 布局）----
@@ -450,6 +452,10 @@ public class ConfigTableScreen extends Screen {
 			context.fill(px + MINUS_X, py + MINUS_Y,
 					px + MINUS_X + BAKED_BUTTON_SIZE, py + MINUS_Y + BAKED_BUTTON_SIZE, 0x55FFFFFF);
 		}
+		if (isOverCrlf(mouseX, mouseY)) {
+			context.fill(px + CRLF_X, py + CRLF_Y,
+					px + CRLF_X + BAKED_BUTTON_SIZE, py + CRLF_Y + BAKED_BUTTON_SIZE, 0x55FFFFFF);
+		}
 	}
 
 	private void drawLeftScrollbar(DrawContext context, int px, int py) {
@@ -506,6 +512,12 @@ public class ConfigTableScreen extends Screen {
 					? Text.translatable("gui.simple-container-selector.config_table.minus.delete_tag")
 					: Text.translatable("gui.simple-container-selector.config_table.minus.remove_item");
 			context.drawTooltip(this.textRenderer, tip, mouseX, mouseY);
+			return;
+		}
+		if (isOverCrlf(mouseX, mouseY)) {
+			context.drawTooltip(this.textRenderer,
+					Text.translatable("gui.simple-container-selector.config_table.crlf.tooltip"),
+					mouseX, mouseY);
 			return;
 		}
 		// 右栏物品提示
@@ -569,6 +581,12 @@ public class ConfigTableScreen extends Screen {
 	private boolean isOverMinus(double mouseX, double mouseY) {
 		int x = panelX() + MINUS_X;
 		int y = panelY() + MINUS_Y;
+		return mouseX >= x && mouseX < x + BAKED_BUTTON_SIZE && mouseY >= y && mouseY < y + BAKED_BUTTON_SIZE;
+	}
+
+	private boolean isOverCrlf(double mouseX, double mouseY) {
+		int x = panelX() + CRLF_X;
+		int y = panelY() + CRLF_Y;
 		return mouseX >= x && mouseX < x + BAKED_BUTTON_SIZE && mouseY >= y && mouseY < y + BAKED_BUTTON_SIZE;
 	}
 
@@ -668,18 +686,19 @@ public class ConfigTableScreen extends Screen {
 		}
 	}
 
-	/** 以命名框文本新建标签；草稿模式下同时写入草稿物品。 */
-	private void createNewTagFromName() {
+	/** 以命名框文本新建标签（草稿模式下同时写入草稿物品）；成功返回新标签 ID，失败返回 null。 */
+	@Nullable
+	private Identifier createNewTagFromName() {
 		String name = this.nameField == null ? "" : this.nameField.getText().trim();
 		if (name.isEmpty()) {
 			showMessage("message.simple-container-selector.name_required");
-			return;
+			return null;
 		}
 		SelectTags tags = SelectTags.get();
 		Identifier newId = SelectTags.setIdWhileInGame(name);
 		if (!tags.create(newId, Text.literal(name))) {
 			showMessage("message.simple-container-selector.create_failed");
-			return;
+			return null;
 		}
 		if (this.draftMode) {
 			if (!this.draftItems.isEmpty()) {
@@ -691,9 +710,62 @@ public class ConfigTableScreen extends Screen {
 		this.selectedTagId = newId;
 		this.selectedItemId = null;
 		this.activeArea = Area.LEFT;
-		this.target.setTagId(newId);
 		this.rightScrollRows = 0;
 		showMessage("message.simple-container-selector.tag_created", Text.literal(name));
+		return newId;
+	}
+
+	/**
+	 * CRLF 按钮：保存当前配置好的标签、将标签分配给当前容器并自动写回配置，然后返回容器界面。
+	 *
+	 * <ul>
+	 *   <li>草稿模式：要求命名框非空，先创建新标签（含草稿物品）再应用；</li>
+	 *   <li>未选中已有标签：若命名框非空则新建标签后应用，否则提示先选择/新建；</li>
+	 *   <li>正常模式：确保命名框文本作为最终名称写回，然后应用选中标签。</li>
+	 * </ul>
+	 */
+	private void confirmAndApply() {
+		String name = this.nameField == null ? "" : this.nameField.getText().trim();
+		Identifier tagToApply;
+		if (this.draftMode) {
+			if (name.isEmpty()) {
+				showMessage("message.simple-container-selector.name_required");
+				return;
+			}
+			tagToApply = createNewTagFromName();
+			if (tagToApply == null) {
+				return;
+			}
+		} else if (this.selectedTagId == null || !SelectTags.get().exists(this.selectedTagId)) {
+			if (name.isEmpty()) {
+				showMessage("message.simple-container-selector.select_tag_first");
+				return;
+			}
+			tagToApply = createNewTagFromName();
+			if (tagToApply == null) {
+				return;
+			}
+		} else {
+			if (!name.isEmpty()) {
+				SelectTag tag = SelectTags.get().getTag(this.selectedTagId);
+				if (tag != null && !name.equals(tag.getName().getString())) {
+					SelectTags.get().rename(this.selectedTagId, Text.literal(name));
+				}
+			}
+			tagToApply = this.selectedTagId;
+		}
+
+		// 显式落盘：保存全部标签配置
+		SelectTags.get().saveNow();
+		// 为当前容器实体分配该标签（附件持久化+同步）
+		if (this.target.setTagId(tagToApply)) {
+			SelectTag applied = SelectTags.get().getTag(tagToApply);
+			if (applied != null) {
+				showMessage("message.simple-container-selector.tag_applied", applied.getName());
+			}
+		}
+		// 回到容器 GUI 界面
+		close();
 	}
 
 	/** 删除左栏选中的标签（草稿不可删除）。 */
@@ -777,7 +849,7 @@ public class ConfigTableScreen extends Screen {
 		}
 	}
 
-	/** 点击左栏标签：选中该标签并绑定到当前容器，退出草稿模式。 */
+	/** 点击左栏标签：仅选中该标签用于编辑/查看（绑定当前容器需点击 CRLF 确认），退出草稿模式。 */
 	private void selectTagFromList(Identifier tagId) {
 		this.draftMode = false;
 		this.draftItems.clear();
@@ -785,7 +857,6 @@ public class ConfigTableScreen extends Screen {
 		this.selectedItemId = null;
 		this.activeArea = Area.LEFT;
 		this.rightScrollRows = 0;
-		this.target.setTagId(tagId);
 		loadNameFieldFromSelection();
 	}
 
@@ -820,6 +891,10 @@ public class ConfigTableScreen extends Screen {
 			} else {
 				removeSelectedItem();
 			}
+			return true;
+		}
+		if (isOverCrlf(mouseX, mouseY)) {
+			confirmAndApply();
 			return true;
 		}
 		if (isOverLeftScrollbar(mouseX, mouseY)) {

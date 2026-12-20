@@ -36,6 +36,8 @@
 	"gui.simple-container-selector.config_table.plus.add_item": "Add selected item to tag",
 	"gui.simple-container-selector.config_table.minus.delete_tag": "Delete selected tag",
 	"gui.simple-container-selector.config_table.minus.remove_item": "Remove selected item from tag",
+	"gui.simple-container-selector.config_table.crlf.tooltip": "Save and apply tag to this container\n§7Saves config, assigns the tag and returns to the container screen",
+	"message.simple-container-selector.tag_applied": "Applied tag \"%s\" to this container",
 	"gui.simple-container-selector.config_table.tip.draft_row": "Draft new tag (click to finish with +)",
 	"gui.simple-container-selector.config_table.tip.select_existing": "Click to select",
 	"gui.simple-container-selector.config_table.tip.select_hotbar": "Click to select, then click + to add"
