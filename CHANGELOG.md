@@ -21,8 +21,9 @@
   - `ConfigTableScreen` 与 `IconButton` 的 `drawTexture` 调用增加 `RenderLayer::getGuiTextured`。
   - `ConfigTableScreen` 按 1.21.2 新参数顺序传入 `(u, v, width, height, regionWidth, regionHeight, textureWidth, textureHeight)`，保持 512×256 画布中 `(97,39)` 起 308×166 有效区的原有显示效果。
 - **元数据与文档**
-  - `README.md`、`README_en.md`、`fabric.mod.json` 与 `CHANGELOG.md` 更新为 Minecraft 1.21.2 / Fabric API 0.106.1+1.21.2。
-  - 作者与仓库信息统一为 **SkyScale0707**：`https://github.com/SkyScale0707/Simple-Container-Selector`。
+  - `README.md`、`README_en.md` 与 `CHANGELOG.md` 更新为 Minecraft 1.21.2 / Fabric API 0.106.1+1.21.2。
+  - `fabric.mod.json` 以 1.21.1 项目为固定蓝本：保留原 `description`、`authors`（`SkyScale0707`）、`contact.homepage`、`license` 等非版本字段，仅将 `depends.minecraft` 更新为 `~1.21.2`；不追加 `contact.sources`。
+  - 作者与仓库主页沿用 **SkyScale0707**：`https://github.com/SkyScale0707/Simple-Container-Selector`。
 
 ### 验证
 
