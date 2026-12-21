@@ -15,8 +15,8 @@
   - 保持 Fabric Loom `fabric-loom-remap`、Gradle `9.9.4`、Java 21 编译目标与 Mixin `JAVA_21`。
 - **Data Attachment（`ContainerTags`）**
   - Fabric API 0.106.1 不再提供 `AttachmentSyncPredicate` 与 `syncWith`；改用 `AttachmentRegistry.createPersistent(Identifier, Codec)` 注册持久化附件。
-  - 1.21.2 中持久化附件不向客户端同步；新增 `ClientContainerBridge.serverBlockEntity(BlockPos)`，通过单人/整合服同 JVM 的服务端对象读取真实容器绑定。
-  - 告示牌编辑界面的 `inject_text` 按钮改为检查服务端容器方块实体，避免客户端副本读不到附件而导致按钮不出现。
+  - 1.21.2 中持久化附件不向客户端同步；告示牌按钮通过 `ClientContainerBridge.queryServerBlockEntity` 切到集成服务端线程查询容器附件，再切回客户端线程注入界面。
+  - 修复告示牌 `inject_text` 按钮不出现：`World.getBlockEntity` 对服务端世界在非服务端线程调用会直接返回 `null`，且 Attachment 使用非线程安全的 `IdentityHashMap`，不能在渲染线程同步读取。
 - **GUI 渲染（`DrawContext`）**
   - `ConfigTableScreen` 与 `IconButton` 的 `drawTexture` 调用增加 `RenderLayer::getGuiTextured`。
   - `ConfigTableScreen` 按 1.21.2 新参数顺序传入 `(u, v, width, height, regionWidth, regionHeight, textureWidth, textureHeight)`，保持 512×256 画布中 `(97,39)` 起 308×166 有效区的原有显示效果。

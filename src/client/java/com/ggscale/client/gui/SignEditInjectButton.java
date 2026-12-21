@@ -1,10 +1,14 @@
 package com.ggscale.client.gui;
 
+import java.util.Map;
+import java.util.WeakHashMap;
+
 import org.jetbrains.annotations.Nullable;
 
 import com.ggscale.client.mixin.AbstractSignEditScreenAccessor;
 import com.ggscale.containers.ContainerTags;
 import com.ggscale.selectTags.SelectTag;
+import com.ggscale.selectTags.SelectTags;
 
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
@@ -12,7 +16,6 @@ import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.SignBlock;
 import net.minecraft.block.WallSignBlock;
-import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.SignBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -40,6 +43,8 @@ import net.minecraft.util.math.BlockPos;
  */
 public final class SignEditInjectButton {
 	private static final int SECOND_LINE = 1;
+	private static final Map<Screen, Long> PENDING_QUERIES = new WeakHashMap<>();
+	private static long nextQueryId = 0L;
 	private static boolean registered = false;
 
 	private SignEditInjectButton() {
@@ -60,15 +65,40 @@ public final class SignEditInjectButton {
 		}
 		AbstractSignEditScreenAccessor accessor = (AbstractSignEditScreenAccessor) (Object) screen;
 		SignBlockEntity signEntity = accessor.getSignBlockEntity();
-		BlockEntity container = findAttachedTaggedContainer(client, signEntity);
-		if (container == null) {
-			return;
-		}
-		SelectTag tag = ContainerTags.getSelectTag(container);
-		if (tag == null) {
+		BlockPos attachedPos = findAttachedContainerPos(client, signEntity);
+		if (attachedPos == null) {
 			return;
 		}
 
+		// AFTER_INIT 位于渲染线程；服务端世界的 getBlockEntity 在非服务端线程会返回 null，
+		// 因此必须切到集成服务端线程读取附件，再切回客户端线程注入按钮。
+		long queryId = ++nextQueryId;
+		PENDING_QUERIES.put(screen, queryId);
+		ClientContainerBridge.queryServerBlockEntity(attachedPos,
+				container -> container != null && ContainerTags.isSupported(container)
+						? ContainerTags.getTag(container)
+						: null,
+				tagId -> {
+					Long pending = PENDING_QUERIES.get(screen);
+					if (pending == null || pending.longValue() != queryId) {
+						return;
+					}
+					PENDING_QUERIES.remove(screen);
+					if (client.currentScreen != screen || tagId == null) {
+						return;
+					}
+					// SelectTags 的内存索引由客户端 UI 线程读写，因此回到客户端线程再解析标签对象。
+					SelectTag tag = SelectTags.get().getTag(tagId);
+					if (tag == null) {
+						return;
+					}
+					addInjectButton(client, screen, accessor, scaledWidth, scaledHeight, tag);
+				});
+	}
+
+	/** 在客户端线程为当前告示牌编辑界面添加“注入标签名称”按钮。 */
+	private static void addInjectButton(MinecraftClient client, Screen screen,
+			AbstractSignEditScreenAccessor accessor, int scaledWidth, int scaledHeight, SelectTag tag) {
 		int buttonX = scaledWidth / 2 - 100 - 4 - GuiTextures.ICON_SIZE;
 		int buttonY = scaledHeight / 4 + 144 + (20 - GuiTextures.ICON_SIZE) / 2;
 		IconButton injectButton = new IconButton(buttonX, buttonY,
@@ -78,41 +108,29 @@ public final class SignEditInjectButton {
 				() -> injectTagName(client, accessor, tag));
 		Screens.getButtons(screen).add(injectButton);
 
-		// Fabric 每次 Screen.init 都会重建 afterRender 事件，因此在 AFTER_INIT 中注册本次的 tooltip 绘制
+		// Fabric 每次 Screen.init 都会重建 afterRender 事件，因此每次注入时都要重新注册 tooltip 绘制
 		ScreenEvents.afterRender(screen)
 				.register((s, context, mouseX, mouseY, tickDelta) -> injectButton.drawTooltip(context, mouseX, mouseY));
 	}
 
 	/**
-	 * 查找告示牌依附的已绑定标签的方块容器。
-	 * 支持类型复用
-	 * {@link ContainerTags#isSupported(BlockEntity)}：箱子/陷阱箱（{@code ChestBlockEntity}，
-	 * 陷阱箱为其子类）、木桶、潜影盒；墙式取背面相邻方块，立式取下方方块；其他告示牌返回 null。
+	 * 查找立式/墙式告示牌依附的容器方块坐标。
+	 * 墙式取背面相邻方块，立式取下方方块；其他告示牌返回 null。
 	 */
 	@Nullable
-	private static BlockEntity findAttachedTaggedContainer(MinecraftClient client, SignBlockEntity signEntity) {
+	private static BlockPos findAttachedContainerPos(MinecraftClient client, SignBlockEntity signEntity) {
 		if (client.world == null) {
 			return null;
 		}
 		BlockPos signPos = signEntity.getPos();
 		BlockState state = client.world.getBlockState(signPos);
-		BlockPos attachedPos;
 		if (state.getBlock() instanceof WallSignBlock) {
-			attachedPos = signPos.offset(state.get(WallSignBlock.FACING).getOpposite());
-		} else if (state.getBlock() instanceof SignBlock) {
-			attachedPos = signPos.down();
-		} else {
-			return null;
+			return signPos.offset(state.get(WallSignBlock.FACING).getOpposite());
 		}
-		BlockEntity blockEntity = ClientContainerBridge.serverBlockEntity(attachedPos);
-		// 复用 ContainerTags.isSupported() 检查类型，从而便捷检查是否为最初就钦定的受支持容器类型（箱子/陷阱箱、木桶、潜影盒）
-		if (blockEntity == null || !ContainerTags.isSupported(blockEntity)) {
-			return null;
+		if (state.getBlock() instanceof SignBlock) {
+			return signPos.down();
 		}
-		if (ContainerTags.getSelectTag(blockEntity) == null) {
-			return null;
-		}
-		return blockEntity;
+		return null;
 	}
 
 	/** 把标签名称的纯文本截断到告示牌单行宽度上限内，并写入第二行。 */
