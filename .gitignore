@@ -38,16 +38,3 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
-
-# .zip of the template 
-simple-selecter-by-ipn-template-1.21.1.zip
-
-# .md dialog text files
-.markdown/
-
-# reference source clones (read-only, for study only)
-reference/
-
-# .claude/ and .codex/ ,and maybe .dsh/
-.claude/
-.codex/
