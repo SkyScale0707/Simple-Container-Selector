@@ -38,3 +38,14 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+
+# .codex/, or .claude/
+.codex/
+.claude/
+
+# .md/
+.markdown/
+
+# reference/
+reference/
+

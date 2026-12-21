@@ -2,6 +2,39 @@
 
 ## CHANGELOG 就该让机器完成！所以本文件都由 Claude Code 进行维护
 
+## 1.21.2 - 适配版 (2026-12-21)
+
+> Minecraft 1.21.2 / Yarn `1.21.2+build.1` / Fabric Loader 0.20.1 / Fabric API 0.106.1+1.21.2
+> 作者：SkyScale0707
+> 将现有 1.21.1 功能完整适配到 Minecraft 1.21.2，保持既有功能与单人/整合服支持范围。
+
+### 适配
+
+- **构建与映射**
+  - Minecraft `1.21.2`、Yarn `1.21.2+build.1`、Fabric API `0.106.1+1.21.2`。
+  - 保持 Fabric Loom `fabric-loom-remap`、Gradle `9.9.4`、Java 21 编译目标与 Mixin `JAVA_21`。
+- **Data Attachment（`ContainerTags`）**
+  - Fabric API 0.106.1 不再提供 `AttachmentSyncPredicate` 与 `syncWith`；改用 `AttachmentRegistry.createPersistent(Identifier, Codec)` 注册持久化附件。
+  - 1.21.2 中持久化附件不向客户端同步；新增 `ClientContainerBridge.serverBlockEntity(BlockPos)`，通过单人/整合服同 JVM 的服务端对象读取真实容器绑定。
+  - 告示牌编辑界面的 `inject_text` 按钮改为检查服务端容器方块实体，避免客户端副本读不到附件而导致按钮不出现。
+- **GUI 渲染（`DrawContext`）**
+  - `ConfigTableScreen` 与 `IconButton` 的 `drawTexture` 调用增加 `RenderLayer::getGuiTextured`。
+  - `ConfigTableScreen` 按 1.21.2 新参数顺序传入 `(u, v, width, height, regionWidth, regionHeight, textureWidth, textureHeight)`，保持 512×256 画布中 `(97,39)` 起 308×166 有效区的原有显示效果。
+- **元数据与文档**
+  - `README.md`、`README_en.md`、`fabric.mod.json` 与 `CHANGELOG.md` 更新为 Minecraft 1.21.2 / Fabric API 0.106.1+1.21.2。
+  - 作者与仓库信息统一为 **SkyScale0707**：`https://github.com/SkyScale0707/Simple-Container-Selector`。
+
+### 验证
+
+- `./gradlew clean build --offline` 通过，生成 `simple-container-selector-1.2.1-beta-20.1.jar`。
+- 18 个 assets 与 1.21.1 权威资源逐文件哈希一致；13 个 GUI 纹理引用和翻译键全部存在。
+- 已按 1.21.2 实际源码核对 Mixin 目标：`DoubleInventory.first/second`、`HandledScreen.x/y/backgroundWidth/backgroundHeight`、`AbstractSignEditScreen` 的告示牌编辑字段与 `setCurrentRowMessage`。
+
+### 已知限制
+
+- 当前仍仅支持单人游戏 / 整合服务端环境；多人专用服务器网络同步尚未实现。
+- 尚未在 `runClient` 中进行游戏内交互实测。
+
 ## 1.2.1 - beta - 20.1 (2026-12-20)
 
 > Minecraft 1.21.1 / Fabric Loader 0.20.1 / Fabric API 0.116.19+1.21.1

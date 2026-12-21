@@ -9,7 +9,6 @@ import com.ggscale.selectTags.SelectTag;
 import com.ggscale.selectTags.SelectTags;
 
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
-import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 
 import net.minecraft.block.BlockState;
@@ -23,7 +22,6 @@ import net.minecraft.block.enums.ChestType;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.vehicle.ChestBoatEntity;
 import net.minecraft.entity.vehicle.ChestMinecartEntity;
-import net.minecraft.network.codec.PacketCodecs;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
@@ -44,7 +42,7 @@ import net.minecraft.world.World;
  *
  * <p>
  * 容器里只存标签的稳定 ID（{@link Identifier}），不存物品列表，依据 ID 索引；修改标签名称或物品集合不影响已有容器绑定。
- * 附件通过 {@link AttachmentRegistry} 注册为「持久化 + 同步到客户端」，客户端界面也能直接读到当前容器的标签。
+ * 附件通过 {@link AttachmentRegistry} 注册为持久化附件；本模组仅支持单人/整合服，客户端界面通过同 JVM 的服务端容器对象直接读取。
  * </p>
  *
  * <p>
@@ -56,21 +54,17 @@ public final class ContainerTags {
 	public static final Identifier ATTACHMENT_ID = SimpleContainerSelector.id("container_tag");
 
 	/** 存储的值是标签 ID（{@link SelectTag#getId()}）。 */
-	public static final AttachmentType<Identifier> CONTAINER_TAG = AttachmentRegistry.<Identifier>create(
+	public static final AttachmentType<Identifier> CONTAINER_TAG = AttachmentRegistry.createPersistent(
 			ATTACHMENT_ID,
-			builder -> builder
-					.persistent(Identifier.CODEC)
-					.syncWith(Identifier.PACKET_CODEC, AttachmentSyncPredicate.all()));
+			Identifier.CODEC);
 
 	/** “按标签分类/存入” 开关的附件 ID。 */
 	public static final Identifier TAG_MODE_ATTACHMENT_ID = SimpleContainerSelector.id("tag_mode");
 
 	/** 每个容器一个布尔开关，未设置时视为 false（关闭）。 */
-	public static final AttachmentType<Boolean> TAG_MODE = AttachmentRegistry.<Boolean>create(
+	public static final AttachmentType<Boolean> TAG_MODE = AttachmentRegistry.createPersistent(
 			TAG_MODE_ATTACHMENT_ID,
-			builder -> builder
-					.persistent(Codec.BOOL)
-					.syncWith(PacketCodecs.BOOL, AttachmentSyncPredicate.all()));
+			Codec.BOOL);
 
 	private ContainerTags() {
 	}

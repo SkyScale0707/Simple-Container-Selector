@@ -7,6 +7,7 @@ import org.jetbrains.annotations.Nullable;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
@@ -84,7 +85,7 @@ public class IconButton extends ClickableWidget {
 				id = hovered;
 			}
 		}
-		context.drawTexture(id, getX(), getY(), 0.0F, 0.0F,
+		context.drawTexture(RenderLayer::getGuiTextured, id, getX(), getY(), 0.0F, 0.0F,
 				GuiTextures.ICON_SIZE, GuiTextures.ICON_SIZE,
 				GuiTextures.ICON_SIZE, GuiTextures.ICON_SIZE);
 		if (!this.active && this.dimWhenInactive) {

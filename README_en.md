@@ -2,14 +2,16 @@
 
 [English](README_en.md) | [简体中文](README.md) | [MIT LICENSE](LICENSE)
 
+> Author: [SkyScale0707](https://github.com/SkyScale0707) · Target: Minecraft 1.21.2 / Fabric
+
 ## Introduction
 
-**Simple Container Selector** is a container item sorting and management mod for **Minecraft 1.21.1 / Fabric**.
+**Simple Container Selector** is a container item sorting and management mod for **Minecraft 1.21.2 / Fabric**.
 
 It lets players freely create "category tags" in-game (each tag has a display name and a set of allowed items), bind a tag to a container such as a chest, and deposit matching items from the inventory into the currently open container with one click (**deposit only, never withdraw**). The UI follows the style of Inventory Management: a row of small icon buttons is injected directly into the left side of the container panel, without opening a separate window.
 
 - **Mod ID**: `simple-container-selector`
-- **Environment**: Minecraft `1.21.1`, Fabric Loader `>= 0.20.1`, Fabric API, Java 21
+- **Environment**: Minecraft `1.21.2` (Yarn `1.21.2+build.1`), Fabric Loader `>= 0.20.1`, Fabric API `0.106.1+1.21.2`, Java 21
 - **Current support**: Singleplayer / integrated server (singleplayer world) environments; networking for dedicated multiplayer servers is planned for a later stage
 - **Supported containers**: Chests / trapped chests (including double chests), barrels, shulker boxes; chest minecarts, chest boats
 
@@ -27,6 +29,7 @@ It lets players freely create "category tags" in-game (each tag has a display na
   - **Tag mode toggle**: whether "sort/deposit by tag" is enabled;
   - **Bound tag ID**: the category tag assigned to this container.
 - Just like vanilla, double chests are treated as a single container (the main half is used for reads and writes); entity containers such as chest minecarts and chest boats keep their tag when moving or when chunks are unloaded.
+- In Fabric API 0.106.1 for Minecraft 1.21.2, Data Attachments are server-side persistence only and are not synced to the client; this mod reads binding data from the real integrated-server objects through its singleplayer bridge.
 
 ### Left-Side Button Column on Container Screens
 
@@ -97,7 +100,7 @@ A two-way naming convenience between containers and signs (**not a hard binding*
 
 ## Usage
 
-1. Place the mod JAR into the game's `mods` folder (Fabric Loader and Fabric API must be installed).
+1. Place the mod JAR into the game's `mods` folder (Minecraft 1.21.2, Fabric Loader, Fabric API 0.106.1+1.21.2, and Java 21 must be installed).
 2. Enter a singleplayer world and open a supported container such as a chest, barrel, shulker box, chest minecart, or chest boat; the button column appears on the left side of the container panel.
 3. Click the 3rd button (`add_tags`) to open the tag configuration screen:
    - Enter a new tag name in the top name field and click `+` to create a tag (or left-click an existing tag);
@@ -169,7 +172,7 @@ In a development environment this is `run/config/simple-container-selector/selec
 
 #### 2. Container Binding Data (inside world saves)
 
-Container bindings are stored on the container object itself via the Fabric Data Attachment API:
+Container bindings are stored as persistent attachments on the container object itself via the Fabric Data Attachment API (server-side only on 1.21.2 and read directly through the singleplayer bridge):
 
 - **Block containers** (chests/trapped chests, barrels, shulker boxes): block entity NBT;
 - **Entity containers** (chest minecarts, chest boats): entity NBT;

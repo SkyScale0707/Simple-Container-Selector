@@ -14,6 +14,7 @@ import com.ggscale.selectTags.SelectTags;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
@@ -295,9 +296,9 @@ public class ConfigTableScreen extends Screen {
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
 		super.renderBackground(context, mouseX, mouseY, delta);
-		context.drawTexture(GuiTextures.CONFIG_TABLE, panelX(), panelY(),
-				GuiTextures.CONFIG_TABLE_WIDTH, GuiTextures.CONFIG_TABLE_HEIGHT,
+		context.drawTexture(RenderLayer::getGuiTextured, GuiTextures.CONFIG_TABLE, panelX(), panelY(),
 				GuiTextures.CONFIG_TABLE_SHEET_U, GuiTextures.CONFIG_TABLE_SHEET_V,
+				GuiTextures.CONFIG_TABLE_WIDTH, GuiTextures.CONFIG_TABLE_HEIGHT,
 				GuiTextures.CONFIG_TABLE_WIDTH, GuiTextures.CONFIG_TABLE_HEIGHT,
 				GuiTextures.CONFIG_TABLE_TEXTURE_WIDTH, GuiTextures.CONFIG_TABLE_TEXTURE_HEIGHT);
 	}

@@ -2,14 +2,16 @@
 
 [简体中文](README.md) | [English](README_en.md) | [MIT LICENSE](LICENSE)
 
+> 作者：[SkyScale0707](https://github.com/SkyScale0707) · 适用版本：Minecraft 1.21.2 / Fabric
+
 ## 模组简介
 
-**Simple Container Selector（简单容器分类）** 是一个面向 **Minecraft 1.21.1 / Fabric** 的容器物品分类整理模组。
+**Simple Container Selector（简单容器分类）** 是一个面向 **Minecraft 1.21.2 / Fabric** 的容器物品分类整理模组。
 
 它允许玩家在游戏内自由创建"分类标签"（标签包含一个显示名称和一组允许存放的物品），把标签绑定到箱子等容器上，然后一键将背包中属于该标签的物品**存入**当前打开的容器（只存不取）。界面模仿 Inventory Management 的风格，在容器面板左侧直接注入一排小图标按钮，不另开独立窗口。
 
 - **模组 ID**：`simple-container-selector`
-- **运行环境**：Minecraft `1.21.1`、Fabric Loader `>= 0.20.1`、Fabric API、Java 21
+- **运行环境**：Minecraft `1.21.2`（Yarn `1.21.2+build.1`）、Fabric Loader `>= 0.20.1`、Fabric API `0.106.1+1.21.2`、Java 21
 - **当前支持范围**：单人游戏 / 整合服务端（单机存档）环境；多人专用服务器的网络同步尚在后续计划中
 - **支持的容器**：箱子/陷阱箱（含双箱）、木桶、潜影盒；运输矿车、箱船
 
@@ -27,6 +29,7 @@
   - **标签模式开关**：是否启用"按标签分类/存入"；
   - **绑定的标签 ID**：当前容器对应的分类标签。
 - 在这里，类同原版，视大箱子为同一个容器（统一读写主半箱）；运输矿车与箱船等实体容器随实体移动/区块卸载保留标签。
+- 1.21.2 对应 Fabric API 0.106.1 的 Data Attachment 仅作服务端持久化，不会同步到客户端；本模组通过单人/整合服同 JVM 的服务端对象读取绑定关系。
 
 ### 容器界面左侧按钮列
 
@@ -97,7 +100,7 @@
 
 ## 使用方法
 
-1. 将模组 JAR 放入游戏的 `mods` 文件夹（需已安装 Fabric Loader 与 Fabric API）。
+1. 将模组 JAR 放入游戏的 `mods` 文件夹（需已安装 Minecraft 1.21.2、Fabric Loader、Fabric API 0.106.1+1.21.2 与 Java 21）。
 2. 进入单人世界，打开箱子、木桶、潜影盒或运输矿车/箱船等受支持容器，容器面板左侧会出现按钮列。
 3. 点击第 3 个按钮（`add_tags`）进入标签配置界面：
    - 在顶部命名框输入新标签名称，点击 `+` 新建标签（或左键点击已有标签）；
@@ -169,7 +172,7 @@
 
 #### 2. 容器绑定数据（世界存档内）
 
-容器绑定通过 Fabric Data Attachment API 保存在容器对象自身的 NBT 中：
+容器绑定通过 Fabric Data Attachment API 的持久化附件保存在容器对象自身的 NBT 中（1.21.2 下仅保存于服务端，由单人桥接直接读取）：
 
 - **方块容器**（箱子/陷阱箱、木桶、潜影盒）：方块实体 NBT；
 - **实体容器**（运输矿车、箱船）：实体 NBT；

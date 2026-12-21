@@ -104,7 +104,7 @@ public final class SignEditInjectButton {
 		} else {
 			return null;
 		}
-		BlockEntity blockEntity = client.world.getBlockEntity(attachedPos);
+		BlockEntity blockEntity = ClientContainerBridge.serverBlockEntity(attachedPos);
 		// 复用 ContainerTags.isSupported() 检查类型，从而便捷检查是否为最初就钦定的受支持容器类型（箱子/陷阱箱、木桶、潜影盒）
 		if (blockEntity == null || !ContainerTags.isSupported(blockEntity)) {
 			return null;
