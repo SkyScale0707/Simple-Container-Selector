@@ -1,14 +1,13 @@
 package com.ggscale;
 
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 
 import com.ggscale.containers.ContainerTags;
+import com.ggscale.containers.SaveDirectory;
 import com.ggscale.selectTags.SelectTags;
 import com.ggscale.selectTags.SelectTagsCommands;
 
 import net.minecraft.util.Identifier;
-import net.minecraft.util.WorldSavePath;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,9 +19,9 @@ public class SimpleContainerSelector implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		SaveDirectory.registerServer();
+
 		ContainerTags.register();
-		ServerWorldEvents.LOAD.register((server, world) ->
-				ContainerTags.bindSaveDirectory(server.getSavePath(WorldSavePath.ROOT)));
 		SelectTags.load();
 		SelectTagsCommands.register();
 		LOGGER.info("Simple Container Selector initialized.");
