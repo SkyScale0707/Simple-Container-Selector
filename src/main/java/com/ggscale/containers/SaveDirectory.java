@@ -7,9 +7,7 @@ import org.jetbrains.annotations.Nullable;
 import com.ggscale.SimpleContainerSelector;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.world.World;
 
@@ -58,18 +56,6 @@ public final class SaveDirectory {
             activeSaveDirectory = null;
         }
         ServerWorldEvents.LOAD.register((server, world) -> bindSaveDirectory(server.getSavePath(WorldSavePath.ROOT)));
-    }
-
-    /** 客户端调用 */
-    public static void registerClient() {
-        synchronized (SaveDirectory.class) {
-            activeSaveDirectory = null;
-        }
-        SaveDirectory.setSaveRootProvider(() -> {
-            MinecraftClient client = MinecraftClient.getInstance();
-            IntegratedServer server = client == null ? null : client.getServer();
-            return server == null ? null : server.getSavePath(WorldSavePath.ROOT);
-        });
     }
 
     public static void setSaveRootProvider(@Nullable SaveRootProvider provider) {
