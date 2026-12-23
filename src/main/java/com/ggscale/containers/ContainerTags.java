@@ -22,8 +22,6 @@ import com.ggscale.SimpleContainerSelector;
 import com.ggscale.selectTags.SelectTag;
 import com.ggscale.selectTags.SelectTags;
 
-import net.fabricmc.loader.api.FabricLoader;
-
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ChestBlock;
 import net.minecraft.block.DoubleBlockProperties;
@@ -35,26 +33,39 @@ import net.minecraft.block.enums.ChestType;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.vehicle.ChestBoatEntity;
 import net.minecraft.entity.vehicle.ChestMinecartEntity;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 /**
  * 容器与 {@link SelectTag} 的绑定关系存储。
  *
- * <p>1.20.1 采用纯客户端 JSON 方案：不依赖 1.20.5+ 的 Fabric Data Attachment API，
+ * <p>
+ * 1.20.1 采用纯客户端 JSON 方案：不依赖 1.20.5+ 的 Fabric Data Attachment API，
  * 也不向方块实体/实体 NBT 写入额外数据。方块容器按 {@code dimension + worldpos}、
- * 实体容器按 {@code dimension + uuid} 保存到
- * {@code <config>/simple-container-selector/containertags.json} 与
- * {@code containerentitytags.json}。</p>
+ * 实体容器按 {@code uuid} 保存到存档目录下的
+ * {@code <save>/simple-container-selector/containertags.json} 与
+ * {@code <save>/simple-container-selector/containerentitytags.json}。
+ * </p>
  *
- * <p>受支持的容器：箱子/陷阱箱（含大箱子）、木桶、潜影盒、运输矿车、箱船。
- * 大箱子统一归并到原版 {@code FIRST}（RIGHT）主半箱的坐标，因此两半共享同一份绑定。</p>
+ * <p>
+ * 容器状态不再因为打开容器界面而自动记录：只有用户首次把 {@code tag_mode} 设为
+ * {@code true}，或显式给容器绑定标签时，才会创建并持久化状态条目。
+ * </p>
+ *
+ * <p>
+ * 受支持的容器：箱子/陷阱箱（含大箱子）、木桶、潜影盒、运输矿车、箱船。
+ * 大箱子统一归并到原版 {@code FIRST}（RIGHT）主半箱的坐标，因此两半共享同一份绑定。
+ * </p>
  */
 public final class ContainerTags {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
+	/** 为容器方块实体准备 */
 	private static final String CONTAINER_TAGS_FILE_NAME = "containertags.json";
+	/** 为容器实体准备 */
 	private static final String CONTAINER_ENTITY_TAGS_FILE_NAME = "containerentitytags.json";
 
 	private static final String JSON_CONTAINERS = "containers";
@@ -65,9 +76,26 @@ public final class ContainerTags {
 	private static final String JSON_ID_THAT_USED = "id_that_used";
 	private static final String JSON_TAG_MODE = "tag_mode";
 
+	// 内存中缓存的两份容器状态
+	/** 方块容器状态列表 {@code containers} 数组的一项） */
 	private static final List<ContainerPositionAndState> POSITION_STATES = new ArrayList<>();
+	/** 实体容器状态列表 {@code entities} 数组的一项） */
 	private static final List<ContainerEntityAndState> ENTITY_STATES = new ArrayList<>();
+
+	/** 当前存档下的 {@code <save>/simple-container-selector} 目录；未绑定存档时为 null。 */
+	@Nullable
+	private static Path activeSaveDirectory;
 	private static boolean loaded = false;
+
+	/** 纯客户端环境下由客户端入口提供的存档根目录解析器（整合服使用）。 */
+	@FunctionalInterface
+	public interface SaveRootProvider {
+		@Nullable
+		Path getSaveRoot();
+	}
+
+	@Nullable
+	private static volatile SaveRootProvider saveRootProvider;
 
 	private ContainerTags() {
 	}
@@ -83,30 +111,94 @@ public final class ContainerTags {
 	public record ContainerEntityAndState(String dimension, String uuid, String idThatUsed, boolean tagMode) {
 	}
 
-	/** 在模组入口调用：从磁盘读取两份容器状态文件。 */
+	/** 在模组入口调用：重置内存状态。容器状态文件在进入存档时再按存档目录加载。 */
 	public static synchronized void register() {
+		POSITION_STATES.clear();
+		ENTITY_STATES.clear();
+		activeSaveDirectory = null;
+		loaded = false;
+	}
+
+	/**
+	 * 注册纯客户端存档根目录解析器。整合服环境下由客户端入口提供
+	 * {@code MinecraftClient.getServer().getSavePath(WorldSavePath.ROOT)}。
+	 */
+	public static void setSaveRootProvider(@Nullable SaveRootProvider provider) {
+		saveRootProvider = provider;
+	}
+
+	/**
+	 * 绑定当前存档目录并加载其中的容器状态文件。
+	 *
+	 * @param saveRoot 存档根目录（通常是 {@code <gameDir>/saves/<world>}）
+	 * @return 是否成功绑定到存档目录
+	 */
+	public static synchronized boolean bindSaveDirectory(@Nullable Path saveRoot) {
+		if (saveRoot == null) {
+			if (activeSaveDirectory != null) {
+				saveContainerPositionStates();
+				saveContainerEntityStates();
+				POSITION_STATES.clear();
+				ENTITY_STATES.clear();
+				activeSaveDirectory = null;
+				loaded = true;
+			}
+			return false;
+		}
+
+		Path newDirectory = saveRoot.resolve(SimpleContainerSelector.MOD_ID).normalize();
+		if (newDirectory.equals(activeSaveDirectory)) {
+			if (!loaded) {
+				loadContainerStateFiles();
+			}
+			return true;
+		}
+
+		if (activeSaveDirectory != null) {
+			saveContainerPositionStates();
+			saveContainerEntityStates();
+		}
+		POSITION_STATES.clear();
+		ENTITY_STATES.clear();
+		activeSaveDirectory = newDirectory;
 		loadContainerStateFiles();
+		return true;
 	}
 
-	// ---------------------------------------------------------------------
+	@Nullable
+	private static Path resolveSaveRoot(@Nullable World world) {
+		if (world != null) {
+			MinecraftServer server = world.getServer();
+			if (server != null) {
+				return server.getSavePath(WorldSavePath.ROOT);
+			}
+		}
+		SaveRootProvider provider = saveRootProvider;
+		return provider == null ? null : provider.getSaveRoot();
+	}
+
+	private static synchronized boolean ensureSaveDirectoryForWorld(@Nullable World world) {
+		return bindSaveDirectory(resolveSaveRoot(world));
+	}
+
+	private static synchronized void refreshSaveDirectoryFromProvider() {
+		SaveRootProvider provider = saveRootProvider;
+		if (provider != null) {
+			bindSaveDirectory(provider.getSaveRoot());
+		}
+	}
+
 	// 文件路径
-	// ---------------------------------------------------------------------
 
-	public static Path containerTagsConfigPath() {
-		return FabricLoader.getInstance().getConfigDir()
-				.resolve(SimpleContainerSelector.MOD_ID)
-				.resolve(CONTAINER_TAGS_FILE_NAME);
+	@Nullable
+	public static synchronized Path containerTagsConfigPath() {
+		return activeSaveDirectory == null ? null : activeSaveDirectory.resolve(CONTAINER_TAGS_FILE_NAME);
 	}
 
-	public static Path containerEntityTagsConfigPath() {
-		return FabricLoader.getInstance().getConfigDir()
-				.resolve(SimpleContainerSelector.MOD_ID)
-				.resolve(CONTAINER_ENTITY_TAGS_FILE_NAME);
+	@Nullable
+	public static synchronized Path containerEntityTagsConfigPath() {
+		return activeSaveDirectory == null ? null : activeSaveDirectory.resolve(CONTAINER_ENTITY_TAGS_FILE_NAME);
 	}
-
-	// ---------------------------------------------------------------------
-	// 支持类型与主半箱归一化
-	// ---------------------------------------------------------------------
 
 	/** 当前方块实体是否为支持绑定标签的方块容器（含陷阱箱、大箱子）。 */
 	public static boolean isSupported(BlockEntity blockEntity) {
@@ -256,7 +348,7 @@ public final class ContainerTags {
 	/** 读取指定方块容器坐标绑定的标签 ID。 */
 	@Nullable
 	public static synchronized Identifier getTag(@Nullable World world, @Nullable BlockPos pos) {
-		if (world == null || pos == null) {
+		if (world == null || pos == null || !ensureSaveDirectoryForWorld(world)) {
 			return null;
 		}
 		BlockPos targetPos = resolveBlockPosition(world, pos);
@@ -267,8 +359,9 @@ public final class ContainerTags {
 		return state == null ? null : parseIdentifier(state.idThatUsed());
 	}
 
-	public static synchronized boolean setTag(@Nullable World world, @Nullable BlockPos pos, @Nullable Identifier tagId) {
-		if (world == null || pos == null) {
+	public static synchronized boolean setTag(@Nullable World world, @Nullable BlockPos pos,
+			@Nullable Identifier tagId) {
+		if (world == null || pos == null || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
 		BlockPos targetPos = resolveBlockPosition(world, pos);
@@ -283,6 +376,9 @@ public final class ContainerTags {
 		String worldpos = formatWorldPos(targetPos);
 		String serializedTag = tagId == null ? "" : tagId.toString();
 		ContainerPositionAndState existing = findPositionState(dimension, worldpos);
+		if (existing == null && tagId == null) {
+			return true;
+		}
 		ContainerPositionAndState updated = new ContainerPositionAndState(
 				dimension, worldpos, serializedTag, existing != null && existing.tagMode());
 		if (existing == null) {
@@ -294,7 +390,7 @@ public final class ContainerTags {
 	}
 
 	public static synchronized boolean isTagModeEnabled(@Nullable World world, @Nullable BlockPos pos) {
-		if (world == null || pos == null) {
+		if (world == null || pos == null || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
 		BlockPos targetPos = resolveBlockPosition(world, pos);
@@ -302,8 +398,9 @@ public final class ContainerTags {
 		return state != null && state.tagMode();
 	}
 
-	public static synchronized boolean setTagModeEnabled(@Nullable World world, @Nullable BlockPos pos, boolean enabled) {
-		if (world == null || pos == null) {
+	public static synchronized boolean setTagModeEnabled(@Nullable World world, @Nullable BlockPos pos,
+			boolean enabled) {
+		if (world == null || pos == null || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
 		BlockPos targetPos = resolveBlockPosition(world, pos);
@@ -314,6 +411,9 @@ public final class ContainerTags {
 		String dimension = dimensionId(world);
 		String worldpos = formatWorldPos(targetPos);
 		ContainerPositionAndState existing = findPositionState(dimension, worldpos);
+		if (existing == null && !enabled) {
+			return true;
+		}
 		ContainerPositionAndState updated = new ContainerPositionAndState(
 				dimension, worldpos, existing == null ? "" : existing.idThatUsed(), enabled);
 		if (existing == null) {
@@ -330,7 +430,7 @@ public final class ContainerTags {
 
 	@Nullable
 	public static synchronized Identifier getTag(@Nullable World world, @Nullable UUID uuid) {
-		if (world == null || uuid == null) {
+		if (world == null || uuid == null || !ensureSaveDirectoryForWorld(world)) {
 			return null;
 		}
 		ContainerEntityAndState state = findEntityState(uuid.toString());
@@ -338,7 +438,7 @@ public final class ContainerTags {
 	}
 
 	public static synchronized boolean setTag(@Nullable World world, @Nullable UUID uuid, @Nullable Identifier tagId) {
-		if (world == null || uuid == null) {
+		if (world == null || uuid == null || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
 		if (tagId != null && !SelectTags.get().exists(tagId)) {
@@ -347,6 +447,9 @@ public final class ContainerTags {
 		String dimension = dimensionId(world);
 		String uuidString = uuid.toString();
 		ContainerEntityAndState existing = findEntityState(uuidString);
+		if (existing == null && tagId == null) {
+			return true;
+		}
 		ContainerEntityAndState updated = new ContainerEntityAndState(
 				dimension, uuidString, tagId == null ? "" : tagId.toString(),
 				existing != null && existing.tagMode());
@@ -359,7 +462,7 @@ public final class ContainerTags {
 	}
 
 	public static synchronized boolean isTagModeEnabled(@Nullable World world, @Nullable UUID uuid) {
-		if (world == null || uuid == null) {
+		if (world == null || uuid == null || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
 		ContainerEntityAndState state = findEntityState(uuid.toString());
@@ -367,12 +470,15 @@ public final class ContainerTags {
 	}
 
 	public static synchronized boolean setTagModeEnabled(@Nullable World world, @Nullable UUID uuid, boolean enabled) {
-		if (world == null || uuid == null) {
+		if (world == null || uuid == null || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
 		String dimension = dimensionId(world);
 		String uuidString = uuid.toString();
 		ContainerEntityAndState existing = findEntityState(uuidString);
+		if (existing == null && !enabled) {
+			return true;
+		}
 		ContainerEntityAndState updated = new ContainerEntityAndState(
 				dimension, uuidString, existing == null ? "" : existing.idThatUsed(), enabled);
 		if (existing == null) {
@@ -388,11 +494,11 @@ public final class ContainerTags {
 	// ---------------------------------------------------------------------
 
 	/**
-	 * 把指定方块容器所在坐标的状态写入 containertags.json。
-	 * 已存在同坐标条目时保留原 id_that_used / tag_mode 并返回 true。
+	 * 兼容入口：确认方块容器已有状态，不自动创建空条目。
+	 * 新条目只会在用户首次设置 {@code tag_mode = true} 或显式绑定标签时创建。
 	 */
 	public static synchronized boolean containerBlockPositionSet(@Nullable World world, @Nullable BlockPos pos) {
-		if (world == null || pos == null) {
+		if (world == null || pos == null || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
 		BlockPos targetPos = resolveBlockPosition(world, pos);
@@ -400,13 +506,7 @@ public final class ContainerTags {
 		if (blockEntity == null || !isSupported(blockEntity)) {
 			return false;
 		}
-		String dimension = dimensionId(world);
-		String worldpos = formatWorldPos(targetPos);
-		if (findPositionState(dimension, worldpos) != null) {
-			return true;
-		}
-		POSITION_STATES.add(new ContainerPositionAndState(dimension, worldpos, "", false));
-		return saveContainerPositionStates();
+		return findPositionState(world, targetPos) != null;
 	}
 
 	/** 读取 containertags.json 中已记录的全部方块容器坐标状态。 */
@@ -417,7 +517,7 @@ public final class ContainerTags {
 
 	/** 删除被摧毁方块容器在 containertags.json 中对应的条目（幂等）。 */
 	public static synchronized boolean deleteContainerTags(@Nullable World world, @Nullable BlockPos pos) {
-		if (world == null || pos == null) {
+		if (world == null || pos == null || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
 		String dimension = dimensionId(world);
@@ -432,18 +532,16 @@ public final class ContainerTags {
 		return saveContainerPositionStates();
 	}
 
-	/** 把指定实体容器所在实体的状态写入 containerentitytags.json；UUID 是实体存在期间的持久主键。 */
+	/**
+	 * 兼容入口：确认实体容器已有状态，不自动创建空条目。
+	 * 新条目只会在用户首次设置 {@code tag_mode = true} 或显式绑定标签时创建。
+	 */
 	public static synchronized boolean containerEntityUuidSet(@Nullable World world, @Nullable Entity entity) {
-		if (world == null || entity == null || entity.isRemoved() || !entity.isAlive() || !isSupported(entity)) {
+		if (world == null || entity == null || entity.isRemoved() || !entity.isAlive()
+				|| !isSupported(entity) || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
-		String dimension = dimensionId(world);
-		String uuid = entity.getUuidAsString();
-		if (findEntityState(uuid) != null) {
-			return true;
-		}
-		ENTITY_STATES.add(new ContainerEntityAndState(dimension, uuid, "", false));
-		return saveContainerEntityStates();
+		return findEntityState(entity.getUuidAsString()) != null;
 	}
 
 	/** 读取 containerentitytags.json 中已记录的全部实体容器状态。 */
@@ -454,7 +552,7 @@ public final class ContainerTags {
 
 	/** 删除已不再存在的实体容器在 containerentitytags.json 中对应的条目（幂等）。 */
 	public static synchronized boolean deleteContainerEntityTags(@Nullable World world, @Nullable UUID uuid) {
-		if (world == null || uuid == null) {
+		if (world == null || uuid == null || !ensureSaveDirectoryForWorld(world)) {
 			return false;
 		}
 		String uuidString = uuid.toString();
@@ -465,8 +563,12 @@ public final class ContainerTags {
 		return saveContainerEntityStates();
 	}
 
-	/** 把内存中的两份容器状态一并写入磁盘，由 {@link SelectTags#saveNow()} 等写入流程调用。 */
+	/** 把内存中的两份容器状态一并写入当前存档目录，由 {@link SelectTags#saveNow()} 等写入流程调用。 */
 	public static synchronized void saveContainerStateFiles() {
+		refreshSaveDirectoryFromProvider();
+		if (activeSaveDirectory == null) {
+			return;
+		}
 		saveContainerPositionStates();
 		saveContainerEntityStates();
 	}
@@ -475,24 +577,29 @@ public final class ContainerTags {
 	// 加载 / 保存
 	// ---------------------------------------------------------------------
 
-	/** 从磁盘加载两份容器状态文件；每次进入世界/启动时调用一次即可。 */
+	/** 从当前已绑定存档目录加载两份容器状态文件。 */
 	public static synchronized void loadContainerStateFiles() {
 		POSITION_STATES.clear();
 		ENTITY_STATES.clear();
+		if (activeSaveDirectory == null) {
+			loaded = true;
+			return;
+		}
 		loadContainerPositionStates();
 		loadContainerEntityStates();
 		loaded = true;
 	}
 
-	private static void ensureLoaded() {
-		if (!loaded) {
+	private static synchronized void ensureLoaded() {
+		refreshSaveDirectoryFromProvider();
+		if (!loaded && activeSaveDirectory != null) {
 			loadContainerStateFiles();
 		}
 	}
 
 	private static void loadContainerPositionStates() {
 		Path path = containerTagsConfigPath();
-		if (!Files.exists(path)) {
+		if (path == null || !Files.exists(path)) {
 			return;
 		}
 		try {
@@ -533,7 +640,7 @@ public final class ContainerTags {
 
 	private static void loadContainerEntityStates() {
 		Path path = containerEntityTagsConfigPath();
-		if (!Files.exists(path)) {
+		if (path == null || !Files.exists(path)) {
 			return;
 		}
 		try {
@@ -583,6 +690,9 @@ public final class ContainerTags {
 
 	private static boolean saveContainerPositionStates() {
 		Path path = containerTagsConfigPath();
+		if (path == null) {
+			return false;
+		}
 		try {
 			Path parent = path.getParent();
 			if (parent != null) {
@@ -609,6 +719,9 @@ public final class ContainerTags {
 
 	private static boolean saveContainerEntityStates() {
 		Path path = containerEntityTagsConfigPath();
+		if (path == null) {
+			return false;
+		}
 		try {
 			Path parent = path.getParent();
 			if (parent != null) {

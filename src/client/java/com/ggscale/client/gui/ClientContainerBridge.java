@@ -29,8 +29,8 @@ import net.minecraft.world.World;
  * 容器交互；本类在容器界面初始化时再按界面类型、行数与距离校验该记录，返回对应的
  * {@link ContainerTarget}。</p>
  *
- * <p>该方案同时适用于单机整合服与专用服务器，数据存于客户端本地的
- * {@code containertags.json} / {@code containerentitytags.json}。</p>
+ * <p>在单机/整合服中，数据存于当前存档目录的
+ * {@code simple-container-selector/containertags.json} / {@code containerentitytags.json}。</p>
  */
 public final class ClientContainerBridge {
 	private static final double MAX_DISTANCE_SQUARED = 64.0;
