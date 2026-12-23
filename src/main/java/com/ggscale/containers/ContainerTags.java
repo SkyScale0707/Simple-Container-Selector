@@ -1,7 +1,22 @@
 package com.ggscale.containers;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+
 import org.jetbrains.annotations.Nullable;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 
 import com.ggscale.SimpleContainerSelector;
@@ -9,6 +24,7 @@ import com.ggscale.selectTags.SelectTag;
 import com.ggscale.selectTags.SelectTags;
 
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 
@@ -266,5 +282,387 @@ public final class ContainerTags {
 						return chest;
 					}
 				});
+	}
+
+	// 坐标状态存储 ------ 暂时无用
+	/*
+	 * 直到亲自用活塞测试推动箱子后，我才意识到，容器的坐标通常其实是不会更改的，这说明纯使用坐标存储我们的tag的方案是完全可行且稳定的。
+	 * 但是，考虑到代码的健壮性，我决定在目前保留原先设计的同时，将坐标状态存储的功能也保留在代码中，作为日后更新的方向和技术存储。
+	 * 
+	 */
+
+	/** 用于输出格式化 JSON 的 Gson 实例。 */
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+
+	/** 坐标状态配置文件名 --- containertags.json */
+	private static final String CONTAINER_TAGS_FILE_NAME = "containertags.json";
+	/** JSON 根对象中容器状态数组的键名。 */
+	private static final String JSON_CONTAINERS = "containers";
+	/** 单个条目中维度字段的键名。 */
+	private static final String JSON_DIMENSION = "dimension";
+	/** 单个条目中坐标字段的键名。 */
+	private static final String JSON_WORLDPOS = "worldpos";
+	/** 单个条目中使用的标签 ID 字段的键名。 */
+	private static final String JSON_ID_THAT_USED = "id_that_used";
+	/** 单个条目中标签模式开关字段的键名。 */
+	private static final String JSON_TAG_MODE = "tag_mode";
+
+	/**
+	 * 方块容器的坐标状态条目（对应 containertags.json 中 {@code containers} 数组的一项）。
+	 *
+	 * @param dimension  维度 ID，如 {@code minecraft:overworld}
+	 * @param worldpos   方块坐标，格式 {@code "x,y,z"}
+	 * @param idThatUsed 该容器绑定的标签 ID；无标签时为空字符串
+	 * @param tagMode    「按标签分类/存入」开关状态
+	 */
+	public record ContainerPositionAndState(String dimension, String worldpos, String idThatUsed, boolean tagMode) {
+	}
+
+	/**
+	 * 计算容器坐标状态配置文件的路径。
+	 *
+	 * @return <code>&lt;config&gt;/simple-container-selector/containertags.json</code>
+	 */
+	public static Path containerTagsConfigPath() {
+		return FabricLoader.getInstance().getConfigDir()
+				.resolve(SimpleContainerSelector.MOD_ID)
+				.resolve(CONTAINER_TAGS_FILE_NAME);
+	}
+
+	/**
+	 * 把指定方块容器所在坐标的状态写入 containertags.json。
+	 *
+	 * <p>
+	 * 以 <code>dimension + worldpos</code> 为主键：已存在同坐标条目时保持原内容不变并返回
+	 * <code>true</code>；
+	 * 不存在时新增一条初始条目（<code>id_that_used = ""</code>、<code>tag_mode = false</code>）。
+	 * </p>
+	 *
+	 * @param world 容器所在世界（用于取维度 ID 与方块实体）
+	 * @param pos   容器坐标
+	 * @return 写入成功（或条目已存在）时返回 <code>true</code>；参数为空、方块实体不存在或不是受支持容器、
+	 *         以及文件写入失败时返回 <code>false</code>
+	 */
+	public static boolean containerBlockPositionSet(World world, BlockPos pos) {
+		if (world == null || pos == null) {
+			return false;
+		}
+		BlockEntity blockEntity = world.getBlockEntity(pos);
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return false;
+		}
+		String dimension = world.getRegistryKey().getValue().toString();
+		String worldpos = formatWorldPos(pos);
+		List<ContainerPositionAndState> states = loadContainerPositionStates();
+		for (ContainerPositionAndState state : states) {
+			if (state.dimension().equals(dimension) && state.worldpos().equals(worldpos)) {
+				return true;
+			}
+		}
+		states.add(new ContainerPositionAndState(dimension, worldpos, "", false));
+		return saveContainerPositionStates(states);
+	}
+
+	/**
+	 * 读取 containertags.json 中已记录的全部方块容器坐标状态。
+	 *
+	 * @return 只读状态列表快照；文件不存在、为空或无有效条目时返回空列表
+	 */
+	public static List<ContainerPositionAndState> containerBlockPositionGet() {
+		return Collections.unmodifiableList(loadContainerPositionStates());
+	}
+
+	/**
+	 * 删除被摧毁容器在 containertags.json 中对应的键值条目（应对容器被摧毁时的清理入口）。
+	 *
+	 * <p>
+	 * 以 <code>dimension + worldpos</code> 为主键定位并移除条目。与
+	 * {@link #containerBlockPositionSet(World, BlockPos)}
+	 * 不同，本方法<b>不要求</b>该位置此刻仍存在方块实体
+	 * （容器被破坏后调用时方块实体往往已被移除）。
+	 * </p>
+	 *
+	 * @param world 被摧毁容器所在的世界（用于取维度 ID）
+	 * @param pos   被摧毁容器的坐标
+	 * @return 条目已删除并写回文件时返回 <code>true</code>；该坐标本就没有记录时也视为成功返回
+	 *         <code>true</code>（幂等）；参数为空或文件写入失败时返回 <code>false</code>
+	 */
+	public static boolean deleteContainerTags(World world, BlockPos pos) {
+		if (world == null || pos == null) {
+			return false;
+		}
+		String dimension = world.getRegistryKey().getValue().toString();
+		String worldpos = formatWorldPos(pos);
+		List<ContainerPositionAndState> states = loadContainerPositionStates();
+		boolean removed = states.removeIf(state -> state.dimension().equals(dimension)
+				&& state.worldpos().equals(worldpos));
+		if (!removed) {
+			return true;
+		}
+		return saveContainerPositionStates(states);
+	}
+
+	/** 把方块坐标格式化为 {@code "x,y,z"}。 */
+	private static String formatWorldPos(BlockPos pos) {
+		return pos.getX() + "," + pos.getY() + "," + pos.getZ();
+	}
+
+	/** 从 containertags.json 读取全部容器坐标状态；读取或解析失败时返回空列表并记录日志。 */
+	private static List<ContainerPositionAndState> loadContainerPositionStates() {
+		List<ContainerPositionAndState> states = new ArrayList<>();
+		Path path = containerTagsConfigPath();
+		if (!Files.exists(path)) {
+			return states;
+		}
+		try {
+			String raw = Files.readString(path, StandardCharsets.UTF_8);
+			if (raw.isBlank()) {
+				return states;
+			}
+			JsonElement rootElement = JsonParser.parseString(raw);
+			if (!rootElement.isJsonObject()) {
+				return states;
+			}
+			JsonElement containersElement = rootElement.getAsJsonObject().get(JSON_CONTAINERS);
+			if (containersElement == null || !containersElement.isJsonArray()) {
+				return states;
+			}
+			for (JsonElement element : containersElement.getAsJsonArray()) {
+				if (!element.isJsonObject()) {
+					continue;
+				}
+				JsonObject object = element.getAsJsonObject();
+				String dimension = getJsonString(object, JSON_DIMENSION);
+				String worldpos = getJsonString(object, JSON_WORLDPOS);
+				if (dimension == null || worldpos == null || dimension.isBlank() || worldpos.isBlank()) {
+					continue;
+				}
+				String idThatUsed = getJsonString(object, JSON_ID_THAT_USED);
+				if (idThatUsed == null) {
+					idThatUsed = "";
+				}
+				boolean tagMode = false;
+				JsonElement modeElement = object.get(JSON_TAG_MODE);
+				if (modeElement != null && modeElement.isJsonPrimitive()
+						&& modeElement.getAsJsonPrimitive().isBoolean()) {
+					tagMode = modeElement.getAsBoolean();
+				}
+				states.add(new ContainerPositionAndState(dimension, worldpos, idThatUsed, tagMode));
+			}
+		} catch (Exception e) {
+			SimpleContainerSelector.LOGGER.error("读取容器坐标状态配置失败：{}", path, e);
+		}
+		return states;
+	}
+
+	/** 把容器坐标状态列表写回 containertags.json；失败时记录日志并返回 false。 */
+	private static boolean saveContainerPositionStates(List<ContainerPositionAndState> states) {
+		Path path = containerTagsConfigPath();
+		try {
+			Path parent = path.getParent();
+			if (parent != null) {
+				Files.createDirectories(parent);
+			}
+			JsonObject root = new JsonObject();
+			JsonArray containersArray = new JsonArray();
+			for (ContainerPositionAndState state : states) {
+				JsonObject entry = new JsonObject();
+				entry.addProperty(JSON_DIMENSION, state.dimension());
+				entry.addProperty(JSON_WORLDPOS, state.worldpos());
+				entry.addProperty(JSON_ID_THAT_USED, state.idThatUsed());
+				entry.addProperty(JSON_TAG_MODE, state.tagMode());
+				containersArray.add(entry);
+			}
+			root.add(JSON_CONTAINERS, containersArray);
+			Files.writeString(path, GSON.toJson(root) + "\n", StandardCharsets.UTF_8);
+			return true;
+		} catch (IOException e) {
+			SimpleContainerSelector.LOGGER.error("保存容器坐标状态配置失败：{}", path, e);
+			return false;
+		}
+	}
+
+	// 实体状态存储 ----- 暂时无用
+
+	/** 实体状态配置文件名 --- containerentitytags.json */
+	private static final String CONTAINER_ENTITY_TAGS_FILE_NAME = "containerentitytags.json";
+	/** JSON 根对象中实体状态数组的键名。 */
+	private static final String JSON_ENTITIES = "entities";
+	/** 单个条目中实体 UUID 字段的键名。 */
+	private static final String JSON_UUID = "uuid";
+
+	/**
+	 * 实体容器的状态条目（对应 containerentitytags.json 中 {@code entities} 数组的一项）。
+	 *
+	 * @param dimension  维度 ID，如 {@code minecraft:overworld}
+	 * @param uuid       实体 UUID 字符串，如 {@code "0f8c...-..."}
+	 * @param idThatUsed 该容器绑定的标签 ID；无标签时为空字符串
+	 * @param tagMode    「按标签分类/存入」开关状态
+	 */
+	public record ContainerEntityAndState(String dimension, String uuid, String idThatUsed, boolean tagMode) {
+	}
+
+	/**
+	 * 计算实体状态配置文件的路径。
+	 *
+	 * @return <code>&lt;config&gt;/simple-container-selector/containerentitytags.json</code>
+	 */
+	public static Path containerEntityTagsConfigPath() {
+		return FabricLoader.getInstance().getConfigDir()
+				.resolve(SimpleContainerSelector.MOD_ID)
+				.resolve(CONTAINER_ENTITY_TAGS_FILE_NAME);
+	}
+
+	/**
+	 * 把指定实体容器所在实体的状态写入 containerentitytags.json。
+	 *
+	 * <p>
+	 * 以 <code>dimension + uuid</code> 为主键：已存在同 UUID 条目时保持原内容不变并返回
+	 * <code>true</code>；不存在时新增一条初始条目（<code>id_that_used = ""</code>、
+	 * <code>tag_mode = false</code>）。
+	 * </p>
+	 *
+	 * @param world  实体所在世界（用于取维度 ID）
+	 * @param entity 实体容器（运输矿车、箱船）
+	 * @return 写入成功（或条目已存在）时返回 <code>true</code>；参数为空、实体不受支持或已被移除、
+	 *         以及文件写入失败时返回 <code>false</code>
+	 */
+	public static boolean containerEntityUuidSet(World world, Entity entity) {
+		if (world == null || entity == null || entity.isRemoved() || !isSupported(entity)) {
+			return false;
+		}
+		String dimension = world.getRegistryKey().getValue().toString();
+		String uuid = entity.getUuidAsString();
+		List<ContainerEntityAndState> states = loadContainerEntityStates();
+		for (ContainerEntityAndState state : states) {
+			if (state.dimension().equals(dimension) && state.uuid().equals(uuid)) {
+				return true;
+			}
+		}
+		states.add(new ContainerEntityAndState(dimension, uuid, "", false));
+		return saveContainerEntityStates(states);
+	}
+
+	/**
+	 * 读取 containerentitytags.json 中已记录的全部实体容器状态。
+	 *
+	 * @return 只读状态列表快照；文件不存在、为空或无有效条目时返回空列表
+	 */
+	public static List<ContainerEntityAndState> containerEntityUuidGet() {
+		return Collections.unmodifiableList(loadContainerEntityStates());
+	}
+
+	/**
+	 * 删除被摧毁/移除的实体容器在 containerentitytags.json 中对应的键值条目。
+	 *
+	 * <p>
+	 * 以 <code>dimension + uuid</code> 为主键定位并移除条目。与
+	 * {@link #containerEntityUuidSet(World, Entity)} 不同，本方法<b>不要求</b>该实体此刻仍存在
+	 * （实体被破坏/移除后调用时往往已经不在世界中）。
+	 * </p>
+	 *
+	 * @param world 实体容器所在的世界（用于取维度 ID）
+	 * @param uuid  被移除实体的 UUID
+	 * @return 条目已删除并写回文件时返回 <code>true</code>；该 UUID 本就没有记录时也视为成功返回
+	 *         <code>true</code>（幂等）；参数为空或文件写入失败时返回 <code>false</code>
+	 */
+	public static boolean deleteContainerEntityTags(World world, UUID uuid) {
+		if (world == null || uuid == null) {
+			return false;
+		}
+		String dimension = world.getRegistryKey().getValue().toString();
+		String uuidString = uuid.toString();
+		List<ContainerEntityAndState> states = loadContainerEntityStates();
+		boolean removed = states.removeIf(state -> state.dimension().equals(dimension)
+				&& state.uuid().equals(uuidString));
+		if (!removed) {
+			return true;
+		}
+		return saveContainerEntityStates(states);
+	}
+
+	/** 从 containerentitytags.json 读取全部实体容器状态；读取或解析失败时返回空列表并记录日志。 */
+	private static List<ContainerEntityAndState> loadContainerEntityStates() {
+		List<ContainerEntityAndState> states = new ArrayList<>();
+		Path path = containerEntityTagsConfigPath();
+		if (!Files.exists(path)) {
+			return states;
+		}
+		try {
+			String raw = Files.readString(path, StandardCharsets.UTF_8);
+			if (raw.isBlank()) {
+				return states;
+			}
+			JsonElement rootElement = JsonParser.parseString(raw);
+			if (!rootElement.isJsonObject()) {
+				return states;
+			}
+			JsonElement entitiesElement = rootElement.getAsJsonObject().get(JSON_ENTITIES);
+			if (entitiesElement == null || !entitiesElement.isJsonArray()) {
+				return states;
+			}
+			for (JsonElement element : entitiesElement.getAsJsonArray()) {
+				if (!element.isJsonObject()) {
+					continue;
+				}
+				JsonObject object = element.getAsJsonObject();
+				String dimension = getJsonString(object, JSON_DIMENSION);
+				String uuid = getJsonString(object, JSON_UUID);
+				if (dimension == null || uuid == null || dimension.isBlank() || uuid.isBlank()) {
+					continue;
+				}
+				String idThatUsed = getJsonString(object, JSON_ID_THAT_USED);
+				if (idThatUsed == null) {
+					idThatUsed = "";
+				}
+				boolean tagMode = false;
+				JsonElement modeElement = object.get(JSON_TAG_MODE);
+				if (modeElement != null && modeElement.isJsonPrimitive()
+						&& modeElement.getAsJsonPrimitive().isBoolean()) {
+					tagMode = modeElement.getAsBoolean();
+				}
+				states.add(new ContainerEntityAndState(dimension, uuid, idThatUsed, tagMode));
+			}
+		} catch (Exception e) {
+			SimpleContainerSelector.LOGGER.error("读取实体容器状态配置失败：{}", path, e);
+		}
+		return states;
+	}
+
+	/** 把实体容器状态列表写回 containerentitytags.json；失败时记录日志并返回 false。 */
+	private static boolean saveContainerEntityStates(List<ContainerEntityAndState> states) {
+		Path path = containerEntityTagsConfigPath();
+		try {
+			Path parent = path.getParent();
+			if (parent != null) {
+				Files.createDirectories(parent);
+			}
+			JsonObject root = new JsonObject();
+			JsonArray entitiesArray = new JsonArray();
+			for (ContainerEntityAndState state : states) {
+				JsonObject entry = new JsonObject();
+				entry.addProperty(JSON_DIMENSION, state.dimension());
+				entry.addProperty(JSON_UUID, state.uuid());
+				entry.addProperty(JSON_ID_THAT_USED, state.idThatUsed());
+				entry.addProperty(JSON_TAG_MODE, state.tagMode());
+				entitiesArray.add(entry);
+			}
+			root.add(JSON_ENTITIES, entitiesArray);
+			Files.writeString(path, GSON.toJson(root) + "\n", StandardCharsets.UTF_8);
+			return true;
+		} catch (IOException e) {
+			SimpleContainerSelector.LOGGER.error("保存实体容器状态配置失败：{}", path, e);
+			return false;
+		}
+	}
+
+	/** 从 JSON 对象中读取字符串字段；字段不存在、为 null 或不是原始类型时返回 null。 */
+	@Nullable
+	private static String getJsonString(JsonObject object, String key) {
+		JsonElement element = object.get(key);
+		if (element == null || !element.isJsonPrimitive()) {
+			return null;
+		}
+		return element.getAsString();
 	}
 }
