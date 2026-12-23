@@ -1,0 +1,687 @@
+package com.ggscale.containers;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+
+import org.jetbrains.annotations.Nullable;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import com.ggscale.SimpleContainerSelector;
+import com.ggscale.selectTags.SelectTag;
+import com.ggscale.selectTags.SelectTags;
+
+import net.fabricmc.loader.api.FabricLoader;
+
+import net.minecraft.block.BlockState;
+import net.minecraft.block.ChestBlock;
+import net.minecraft.block.DoubleBlockProperties;
+import net.minecraft.block.entity.BarrelBlockEntity;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.block.enums.ChestType;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.vehicle.ChestBoatEntity;
+import net.minecraft.entity.vehicle.ChestMinecartEntity;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+
+/**
+ * 容器与 {@link SelectTag} 的绑定关系存储。
+ *
+ * <p>1.20.1 采用纯客户端 JSON 方案：不依赖 1.20.5+ 的 Fabric Data Attachment API，
+ * 也不向方块实体/实体 NBT 写入额外数据。方块容器按 {@code dimension + worldpos}、
+ * 实体容器按 {@code dimension + uuid} 保存到
+ * {@code <config>/simple-container-selector/containertags.json} 与
+ * {@code containerentitytags.json}。</p>
+ *
+ * <p>受支持的容器：箱子/陷阱箱（含大箱子）、木桶、潜影盒、运输矿车、箱船。
+ * 大箱子统一归并到原版 {@code FIRST}（RIGHT）主半箱的坐标，因此两半共享同一份绑定。</p>
+ */
+public final class ContainerTags {
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+
+	private static final String CONTAINER_TAGS_FILE_NAME = "containertags.json";
+	private static final String CONTAINER_ENTITY_TAGS_FILE_NAME = "containerentitytags.json";
+
+	private static final String JSON_CONTAINERS = "containers";
+	private static final String JSON_ENTITIES = "entities";
+	private static final String JSON_DIMENSION = "dimension";
+	private static final String JSON_WORLDPOS = "worldpos";
+	private static final String JSON_UUID = "uuid";
+	private static final String JSON_ID_THAT_USED = "id_that_used";
+	private static final String JSON_TAG_MODE = "tag_mode";
+
+	private static final List<ContainerPositionAndState> POSITION_STATES = new ArrayList<>();
+	private static final List<ContainerEntityAndState> ENTITY_STATES = new ArrayList<>();
+	private static boolean loaded = false;
+
+	private ContainerTags() {
+	}
+
+	/** 方块容器的坐标状态条目（对应 containertags.json 中 {@code containers} 数组的一项）。 */
+	public record ContainerPositionAndState(String dimension, String worldpos, String idThatUsed, boolean tagMode) {
+	}
+
+	/** 实体容器的状态条目（对应 containerentitytags.json 中 {@code entities} 数组的一项）。 */
+	public record ContainerEntityAndState(String dimension, String uuid, String idThatUsed, boolean tagMode) {
+	}
+
+	/** 在模组入口调用：从磁盘读取两份容器状态文件。 */
+	public static synchronized void register() {
+		loadContainerStateFiles();
+	}
+
+	// ---------------------------------------------------------------------
+	// 文件路径
+	// ---------------------------------------------------------------------
+
+	public static Path containerTagsConfigPath() {
+		return FabricLoader.getInstance().getConfigDir()
+				.resolve(SimpleContainerSelector.MOD_ID)
+				.resolve(CONTAINER_TAGS_FILE_NAME);
+	}
+
+	public static Path containerEntityTagsConfigPath() {
+		return FabricLoader.getInstance().getConfigDir()
+				.resolve(SimpleContainerSelector.MOD_ID)
+				.resolve(CONTAINER_ENTITY_TAGS_FILE_NAME);
+	}
+
+	// ---------------------------------------------------------------------
+	// 支持类型与主半箱归一化
+	// ---------------------------------------------------------------------
+
+	/** 当前方块实体是否为支持绑定标签的方块容器（含陷阱箱、大箱子）。 */
+	public static boolean isSupported(BlockEntity blockEntity) {
+		return blockEntity instanceof ChestBlockEntity
+				|| blockEntity instanceof BarrelBlockEntity
+				|| blockEntity instanceof ShulkerBoxBlockEntity;
+	}
+
+	/** 当前实体是否为支持绑定标签的实体容器（运输矿车、箱船）。 */
+	public static boolean isSupported(Entity entity) {
+		return entity instanceof ChestMinecartEntity
+				|| entity instanceof ChestBoatEntity;
+	}
+
+	/**
+	 * 把方块容器坐标归一化为稳定的主半箱坐标。
+	 * 大箱子统一使用原版 {@code FIRST}（RIGHT）半箱；单箱、木桶、潜影盒返回原坐标。
+	 */
+	public static BlockPos resolveBlockPosition(@Nullable World world, @Nullable BlockPos pos) {
+		if (world == null || pos == null) {
+			return pos;
+		}
+		BlockEntity blockEntity = world.getBlockEntity(pos);
+		if (!(blockEntity instanceof ChestBlockEntity chest)) {
+			return pos;
+		}
+		BlockState state = world.getBlockState(pos);
+		if (!(state.getBlock() instanceof ChestBlock chestBlock)) {
+			return pos;
+		}
+		if (state.get(ChestBlock.CHEST_TYPE) == ChestType.SINGLE) {
+			return pos;
+		}
+		return chestBlock.getBlockEntitySource(state, world, pos, true).apply(
+				new DoubleBlockProperties.PropertyRetriever<ChestBlockEntity, BlockPos>() {
+					@Override
+					public BlockPos getFromBoth(ChestBlockEntity first, ChestBlockEntity second) {
+						return first.getPos();
+					}
+
+					@Override
+					public BlockPos getFrom(ChestBlockEntity single) {
+						return single.getPos();
+					}
+
+					@Override
+					public BlockPos getFallback() {
+						return chest.getPos();
+					}
+				});
+	}
+
+	// ---------------------------------------------------------------------
+	// BlockEntity / Entity 兼容入口（内部全部转为纯客户端坐标 / UUID 存储）
+	// ---------------------------------------------------------------------
+
+	@Nullable
+	public static Identifier getTag(@Nullable BlockEntity blockEntity) {
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return null;
+		}
+		return getTag(blockEntity.getWorld(), blockEntity.getPos());
+	}
+
+	@Nullable
+	public static SelectTag getSelectTag(@Nullable BlockEntity blockEntity) {
+		Identifier tagId = getTag(blockEntity);
+		return tagId == null ? null : SelectTags.get().getTag(tagId);
+	}
+
+	public static boolean setTag(@Nullable BlockEntity blockEntity, @Nullable Identifier tagId) {
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return false;
+		}
+		return setTag(blockEntity.getWorld(), blockEntity.getPos(), tagId);
+	}
+
+	public static boolean clearTag(@Nullable BlockEntity blockEntity) {
+		return setTag(blockEntity, null);
+	}
+
+	public static boolean hasTag(@Nullable BlockEntity blockEntity) {
+		return getTag(blockEntity) != null;
+	}
+
+	public static boolean isTagModeEnabled(@Nullable BlockEntity blockEntity) {
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return false;
+		}
+		return isTagModeEnabled(blockEntity.getWorld(), blockEntity.getPos());
+	}
+
+	public static boolean setTagModeEnabled(@Nullable BlockEntity blockEntity, boolean enabled) {
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return false;
+		}
+		return setTagModeEnabled(blockEntity.getWorld(), blockEntity.getPos(), enabled);
+	}
+
+	@Nullable
+	public static Identifier getTag(@Nullable Entity entity) {
+		if (entity == null || !isSupported(entity)) {
+			return null;
+		}
+		return getTag(entity.getWorld(), entity.getUuid());
+	}
+
+	@Nullable
+	public static SelectTag getSelectTag(@Nullable Entity entity) {
+		Identifier tagId = getTag(entity);
+		return tagId == null ? null : SelectTags.get().getTag(tagId);
+	}
+
+	public static boolean setTag(@Nullable Entity entity, @Nullable Identifier tagId) {
+		if (entity == null || !isSupported(entity)) {
+			return false;
+		}
+		return setTag(entity.getWorld(), entity.getUuid(), tagId);
+	}
+
+	public static boolean clearTag(@Nullable Entity entity) {
+		return setTag(entity, null);
+	}
+
+	public static boolean hasTag(@Nullable Entity entity) {
+		return getTag(entity) != null;
+	}
+
+	public static boolean isTagModeEnabled(@Nullable Entity entity) {
+		if (entity == null || !isSupported(entity)) {
+			return false;
+		}
+		return isTagModeEnabled(entity.getWorld(), entity.getUuid());
+	}
+
+	public static boolean setTagModeEnabled(@Nullable Entity entity, boolean enabled) {
+		if (entity == null || !isSupported(entity)) {
+			return false;
+		}
+		return setTagModeEnabled(entity.getWorld(), entity.getUuid(), enabled);
+	}
+
+	// ---------------------------------------------------------------------
+	// 方块容器：dimension + worldpos
+	// ---------------------------------------------------------------------
+
+	/** 读取指定方块容器坐标绑定的标签 ID。 */
+	@Nullable
+	public static synchronized Identifier getTag(@Nullable World world, @Nullable BlockPos pos) {
+		if (world == null || pos == null) {
+			return null;
+		}
+		BlockPos targetPos = resolveBlockPosition(world, pos);
+		if (targetPos == null) {
+			return null;
+		}
+		ContainerPositionAndState state = findPositionState(world, targetPos);
+		return state == null ? null : parseIdentifier(state.idThatUsed());
+	}
+
+	public static synchronized boolean setTag(@Nullable World world, @Nullable BlockPos pos, @Nullable Identifier tagId) {
+		if (world == null || pos == null) {
+			return false;
+		}
+		BlockPos targetPos = resolveBlockPosition(world, pos);
+		BlockEntity blockEntity = targetPos == null ? null : world.getBlockEntity(targetPos);
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return false;
+		}
+		if (tagId != null && !SelectTags.get().exists(tagId)) {
+			return false;
+		}
+		String dimension = dimensionId(world);
+		String worldpos = formatWorldPos(targetPos);
+		String serializedTag = tagId == null ? "" : tagId.toString();
+		ContainerPositionAndState existing = findPositionState(dimension, worldpos);
+		ContainerPositionAndState updated = new ContainerPositionAndState(
+				dimension, worldpos, serializedTag, existing != null && existing.tagMode());
+		if (existing == null) {
+			POSITION_STATES.add(updated);
+		} else {
+			POSITION_STATES.set(POSITION_STATES.indexOf(existing), updated);
+		}
+		return saveContainerPositionStates();
+	}
+
+	public static synchronized boolean isTagModeEnabled(@Nullable World world, @Nullable BlockPos pos) {
+		if (world == null || pos == null) {
+			return false;
+		}
+		BlockPos targetPos = resolveBlockPosition(world, pos);
+		ContainerPositionAndState state = targetPos == null ? null : findPositionState(world, targetPos);
+		return state != null && state.tagMode();
+	}
+
+	public static synchronized boolean setTagModeEnabled(@Nullable World world, @Nullable BlockPos pos, boolean enabled) {
+		if (world == null || pos == null) {
+			return false;
+		}
+		BlockPos targetPos = resolveBlockPosition(world, pos);
+		BlockEntity blockEntity = targetPos == null ? null : world.getBlockEntity(targetPos);
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return false;
+		}
+		String dimension = dimensionId(world);
+		String worldpos = formatWorldPos(targetPos);
+		ContainerPositionAndState existing = findPositionState(dimension, worldpos);
+		ContainerPositionAndState updated = new ContainerPositionAndState(
+				dimension, worldpos, existing == null ? "" : existing.idThatUsed(), enabled);
+		if (existing == null) {
+			POSITION_STATES.add(updated);
+		} else {
+			POSITION_STATES.set(POSITION_STATES.indexOf(existing), updated);
+		}
+		return saveContainerPositionStates();
+	}
+
+	// ---------------------------------------------------------------------
+	// 实体容器：dimension + uuid
+	// ---------------------------------------------------------------------
+
+	@Nullable
+	public static synchronized Identifier getTag(@Nullable World world, @Nullable UUID uuid) {
+		if (world == null || uuid == null) {
+			return null;
+		}
+		ContainerEntityAndState state = findEntityState(dimensionId(world), uuid.toString());
+		return state == null ? null : parseIdentifier(state.idThatUsed());
+	}
+
+	public static synchronized boolean setTag(@Nullable World world, @Nullable UUID uuid, @Nullable Identifier tagId) {
+		if (world == null || uuid == null) {
+			return false;
+		}
+		if (tagId != null && !SelectTags.get().exists(tagId)) {
+			return false;
+		}
+		String dimension = dimensionId(world);
+		String uuidString = uuid.toString();
+		ContainerEntityAndState existing = findEntityState(dimension, uuidString);
+		ContainerEntityAndState updated = new ContainerEntityAndState(
+				dimension, uuidString, tagId == null ? "" : tagId.toString(),
+				existing != null && existing.tagMode());
+		if (existing == null) {
+			ENTITY_STATES.add(updated);
+		} else {
+			ENTITY_STATES.set(ENTITY_STATES.indexOf(existing), updated);
+		}
+		return saveContainerEntityStates();
+	}
+
+	public static synchronized boolean isTagModeEnabled(@Nullable World world, @Nullable UUID uuid) {
+		if (world == null || uuid == null) {
+			return false;
+		}
+		ContainerEntityAndState state = findEntityState(dimensionId(world), uuid.toString());
+		return state != null && state.tagMode();
+	}
+
+	public static synchronized boolean setTagModeEnabled(@Nullable World world, @Nullable UUID uuid, boolean enabled) {
+		if (world == null || uuid == null) {
+			return false;
+		}
+		String dimension = dimensionId(world);
+		String uuidString = uuid.toString();
+		ContainerEntityAndState existing = findEntityState(dimension, uuidString);
+		ContainerEntityAndState updated = new ContainerEntityAndState(
+				dimension, uuidString, existing == null ? "" : existing.idThatUsed(), enabled);
+		if (existing == null) {
+			ENTITY_STATES.add(updated);
+		} else {
+			ENTITY_STATES.set(ENTITY_STATES.indexOf(existing), updated);
+		}
+		return saveContainerEntityStates();
+	}
+
+	// ---------------------------------------------------------------------
+	// 运行时记录 / 清理 / 读写 API
+	// ---------------------------------------------------------------------
+
+	/**
+	 * 把指定方块容器所在坐标的状态写入 containertags.json。
+	 * 已存在同坐标条目时保留原 id_that_used / tag_mode 并返回 true。
+	 */
+	public static synchronized boolean containerBlockPositionSet(@Nullable World world, @Nullable BlockPos pos) {
+		if (world == null || pos == null) {
+			return false;
+		}
+		BlockPos targetPos = resolveBlockPosition(world, pos);
+		BlockEntity blockEntity = targetPos == null ? null : world.getBlockEntity(targetPos);
+		if (blockEntity == null || !isSupported(blockEntity)) {
+			return false;
+		}
+		String dimension = dimensionId(world);
+		String worldpos = formatWorldPos(targetPos);
+		if (findPositionState(dimension, worldpos) != null) {
+			return true;
+		}
+		POSITION_STATES.add(new ContainerPositionAndState(dimension, worldpos, "", false));
+		return saveContainerPositionStates();
+	}
+
+	/** 读取 containertags.json 中已记录的全部方块容器坐标状态。 */
+	public static synchronized List<ContainerPositionAndState> containerBlockPositionGet() {
+		ensureLoaded();
+		return Collections.unmodifiableList(new ArrayList<>(POSITION_STATES));
+	}
+
+	/** 删除被摧毁方块容器在 containertags.json 中对应的条目（幂等）。 */
+	public static synchronized boolean deleteContainerTags(@Nullable World world, @Nullable BlockPos pos) {
+		if (world == null || pos == null) {
+			return false;
+		}
+		String dimension = dimensionId(world);
+		String raw = formatWorldPos(pos);
+		BlockPos resolved = resolveBlockPosition(world, pos);
+		String normalized = resolved == null ? null : formatWorldPos(resolved);
+		boolean removed = POSITION_STATES.removeIf(state -> state.dimension().equals(dimension)
+				&& (state.worldpos().equals(raw) || state.worldpos().equals(normalized)));
+		if (!removed) {
+			return true;
+		}
+		return saveContainerPositionStates();
+	}
+
+	/** 把指定实体容器所在实体的状态写入 containerentitytags.json。 */
+	public static synchronized boolean containerEntityUuidSet(@Nullable World world, @Nullable Entity entity) {
+		if (world == null || entity == null || entity.isRemoved() || !isSupported(entity)) {
+			return false;
+		}
+		String dimension = dimensionId(world);
+		String uuid = entity.getUuidAsString();
+		if (findEntityState(dimension, uuid) != null) {
+			return true;
+		}
+		ENTITY_STATES.add(new ContainerEntityAndState(dimension, uuid, "", false));
+		return saveContainerEntityStates();
+	}
+
+	/** 读取 containerentitytags.json 中已记录的全部实体容器状态。 */
+	public static synchronized List<ContainerEntityAndState> containerEntityUuidGet() {
+		ensureLoaded();
+		return Collections.unmodifiableList(new ArrayList<>(ENTITY_STATES));
+	}
+
+	/** 删除被摧毁/移除的实体容器在 containerentitytags.json 中对应的条目（幂等）。 */
+	public static synchronized boolean deleteContainerEntityTags(@Nullable World world, @Nullable UUID uuid) {
+		if (world == null || uuid == null) {
+			return false;
+		}
+		String dimension = dimensionId(world);
+		String uuidString = uuid.toString();
+		boolean removed = ENTITY_STATES.removeIf(state -> state.dimension().equals(dimension)
+				&& state.uuid().equals(uuidString));
+		if (!removed) {
+			return true;
+		}
+		return saveContainerEntityStates();
+	}
+
+	/** 把内存中的两份容器状态一并写入磁盘，由 {@link SelectTags#saveNow()} 等写入流程调用。 */
+	public static synchronized void saveContainerStateFiles() {
+		saveContainerPositionStates();
+		saveContainerEntityStates();
+	}
+
+	// ---------------------------------------------------------------------
+	// 加载 / 保存
+	// ---------------------------------------------------------------------
+
+	/** 从磁盘加载两份容器状态文件；每次进入世界/启动时调用一次即可。 */
+	public static synchronized void loadContainerStateFiles() {
+		POSITION_STATES.clear();
+		ENTITY_STATES.clear();
+		loadContainerPositionStates();
+		loadContainerEntityStates();
+		loaded = true;
+	}
+
+	private static void ensureLoaded() {
+		if (!loaded) {
+			loadContainerStateFiles();
+		}
+	}
+
+	private static void loadContainerPositionStates() {
+		Path path = containerTagsConfigPath();
+		if (!Files.exists(path)) {
+			return;
+		}
+		try {
+			String content = Files.readString(path, StandardCharsets.UTF_8);
+			if (content.isBlank()) {
+				return;
+			}
+			JsonElement rootElement = JsonParser.parseString(content);
+			if (!rootElement.isJsonObject()) {
+				SimpleContainerSelector.LOGGER.warn("忽略格式错误的容器状态配置 {}：根节点必须是 JSON 对象", path);
+				return;
+			}
+			JsonElement containersElement = rootElement.getAsJsonObject().get(JSON_CONTAINERS);
+			if (containersElement == null || !containersElement.isJsonArray()) {
+				return;
+			}
+			for (JsonElement element : containersElement.getAsJsonArray()) {
+				if (!element.isJsonObject()) {
+					continue;
+				}
+				JsonObject entry = element.getAsJsonObject();
+				String dimension = getString(entry, JSON_DIMENSION);
+				String worldpos = getString(entry, JSON_WORLDPOS);
+				if (dimension == null || dimension.isBlank() || worldpos == null || worldpos.isBlank()) {
+					continue;
+				}
+				String idThatUsed = getString(entry, JSON_ID_THAT_USED);
+				boolean tagMode = getBoolean(entry, JSON_TAG_MODE);
+				if (findPositionState(dimension, worldpos) == null) {
+					POSITION_STATES.add(new ContainerPositionAndState(
+							dimension, worldpos, idThatUsed == null ? "" : idThatUsed, tagMode));
+				}
+			}
+		} catch (Exception e) {
+			SimpleContainerSelector.LOGGER.error("加载容器坐标状态配置失败：{}", path, e);
+		}
+	}
+
+	private static void loadContainerEntityStates() {
+		Path path = containerEntityTagsConfigPath();
+		if (!Files.exists(path)) {
+			return;
+		}
+		try {
+			String content = Files.readString(path, StandardCharsets.UTF_8);
+			if (content.isBlank()) {
+				return;
+			}
+			JsonElement rootElement = JsonParser.parseString(content);
+			if (!rootElement.isJsonObject()) {
+				SimpleContainerSelector.LOGGER.warn("忽略格式错误的实体容器状态配置 {}：根节点必须是 JSON 对象", path);
+				return;
+			}
+			JsonElement entitiesElement = rootElement.getAsJsonObject().get(JSON_ENTITIES);
+			if (entitiesElement == null || !entitiesElement.isJsonArray()) {
+				return;
+			}
+			for (JsonElement element : entitiesElement.getAsJsonArray()) {
+				if (!element.isJsonObject()) {
+					continue;
+				}
+				JsonObject entry = element.getAsJsonObject();
+				String dimension = getString(entry, JSON_DIMENSION);
+				String uuid = getString(entry, JSON_UUID);
+				if (dimension == null || dimension.isBlank() || uuid == null || uuid.isBlank()) {
+					continue;
+				}
+				String idThatUsed = getString(entry, JSON_ID_THAT_USED);
+				boolean tagMode = getBoolean(entry, JSON_TAG_MODE);
+				if (findEntityState(dimension, uuid) == null) {
+					ENTITY_STATES.add(new ContainerEntityAndState(
+							dimension, uuid, idThatUsed == null ? "" : idThatUsed, tagMode));
+				}
+			}
+		} catch (Exception e) {
+			SimpleContainerSelector.LOGGER.error("加载实体容器状态配置失败：{}", path, e);
+		}
+	}
+
+	private static boolean saveContainerPositionStates() {
+		Path path = containerTagsConfigPath();
+		try {
+			Path parent = path.getParent();
+			if (parent != null) {
+				Files.createDirectories(parent);
+			}
+			JsonObject root = new JsonObject();
+			JsonArray containersArray = new JsonArray();
+			for (ContainerPositionAndState state : POSITION_STATES) {
+				JsonObject entry = new JsonObject();
+				entry.addProperty(JSON_DIMENSION, state.dimension());
+				entry.addProperty(JSON_WORLDPOS, state.worldpos());
+				entry.addProperty(JSON_ID_THAT_USED, state.idThatUsed());
+				entry.addProperty(JSON_TAG_MODE, state.tagMode());
+				containersArray.add(entry);
+			}
+			root.add(JSON_CONTAINERS, containersArray);
+			Files.writeString(path, GSON.toJson(root) + "\n", StandardCharsets.UTF_8);
+			return true;
+		} catch (IOException e) {
+			SimpleContainerSelector.LOGGER.error("保存容器坐标状态配置失败：{}", path, e);
+			return false;
+		}
+	}
+
+	private static boolean saveContainerEntityStates() {
+		Path path = containerEntityTagsConfigPath();
+		try {
+			Path parent = path.getParent();
+			if (parent != null) {
+				Files.createDirectories(parent);
+			}
+			JsonObject root = new JsonObject();
+			JsonArray entitiesArray = new JsonArray();
+			for (ContainerEntityAndState state : ENTITY_STATES) {
+				JsonObject entry = new JsonObject();
+				entry.addProperty(JSON_DIMENSION, state.dimension());
+				entry.addProperty(JSON_UUID, state.uuid());
+				entry.addProperty(JSON_ID_THAT_USED, state.idThatUsed());
+				entry.addProperty(JSON_TAG_MODE, state.tagMode());
+				entitiesArray.add(entry);
+			}
+			root.add(JSON_ENTITIES, entitiesArray);
+			Files.writeString(path, GSON.toJson(root) + "\n", StandardCharsets.UTF_8);
+			return true;
+		} catch (IOException e) {
+			SimpleContainerSelector.LOGGER.error("保存实体容器状态配置失败：{}", path, e);
+			return false;
+		}
+	}
+
+	// ---------------------------------------------------------------------
+	// 内部辅助
+	// ---------------------------------------------------------------------
+
+	private static String dimensionId(World world) {
+		return world.getRegistryKey().getValue().toString();
+	}
+
+	private static String formatWorldPos(BlockPos pos) {
+		return pos.getX() + "," + pos.getY() + "," + pos.getZ();
+	}
+
+	@Nullable
+	private static ContainerPositionAndState findPositionState(World world, BlockPos pos) {
+		return findPositionState(dimensionId(world), formatWorldPos(pos));
+	}
+
+	@Nullable
+	private static ContainerPositionAndState findPositionState(String dimension, String worldpos) {
+		for (ContainerPositionAndState state : POSITION_STATES) {
+			if (state.dimension().equals(dimension) && state.worldpos().equals(worldpos)) {
+				return state;
+			}
+		}
+		return null;
+	}
+
+	@Nullable
+	private static ContainerEntityAndState findEntityState(String dimension, String uuid) {
+		for (ContainerEntityAndState state : ENTITY_STATES) {
+			if (state.dimension().equals(dimension) && state.uuid().equals(uuid)) {
+				return state;
+			}
+		}
+		return null;
+	}
+
+	@Nullable
+	private static Identifier parseIdentifier(@Nullable String raw) {
+		if (raw == null || raw.isBlank()) {
+			return null;
+		}
+		return Identifier.tryParse(raw);
+	}
+
+	@Nullable
+	private static String getString(JsonObject object, String key) {
+		JsonElement element = object.get(key);
+		if (element == null || !element.isJsonPrimitive()) {
+			return null;
+		}
+		return element.getAsString();
+	}
+
+	private static boolean getBoolean(JsonObject object, String key) {
+		JsonElement element = object.get(key);
+		if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
+			return false;
+		}
+		return element.getAsBoolean();
+	}
+}

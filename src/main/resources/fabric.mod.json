@@ -1,0 +1,37 @@
+{
+	"schemaVersion": 1,
+	"id": "simple-container-selector",
+	"version": "${version}",
+	"name": "Simple Container Selector",
+	"description": "A Mod that allows you to tag containers with an item category and deposit matching items from your inventory with one click. Container tags are stored server-side; buttons are injected into vanilla container screens.",
+	"authors": [
+		"SkyScale0707"
+	],
+	"contact": {
+		"homepage": "https://github.com/SkyScale0707/Simple-Container-Selector"
+	},
+	"license": "MIT",
+	"icon": "assets/simple-container-selector/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.ggscale.SimpleContainerSelector"
+		],
+		"client": [
+			"com.ggscale.client.SimpleContainerSelectorClient"
+		]
+	},
+	"mixins": [
+		"simple-container-selector.mixins.json",
+		{
+			"config": "simple-container-selector.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.20.1",
+		"java": ">=17",
+		"fabric-api": "*"
+	}
+}
