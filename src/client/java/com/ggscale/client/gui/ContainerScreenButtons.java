@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.ggscale.client.mixin.HandledScreenAccessor;
 import com.ggscale.client.quickMove.QuickMoveScheduler;
+import com.ggscale.containers.ContainerTags;
 import com.ggscale.containers.ContainerTarget;
 import com.ggscale.selectTags.SelectTag;
 
@@ -51,6 +52,15 @@ public final class ContainerScreenButtons {
 		ScreenEvents.AFTER_INIT.register(ContainerScreenButtons::onAfterInit);
 	}
 
+	/** 只写不读阶段的运行时记录入口：把当前打开的受支持容器写入坐标 / UUID 状态表。 */
+	private static void recordContainerState(ContainerTarget target) {
+		if (target.getBlockEntity() != null) {
+			ContainerTags.containerBlockPositionSet(target.getBlockEntity().getWorld(), target.getBlockEntity().getPos());
+		} else if (target.getEntity() != null) {
+			ContainerTags.containerEntityUuidSet(target.getEntity().getWorld(), target.getEntity());
+		}
+	}
+
 	private static void onAfterInit(MinecraftClient client, Screen screen, int scaledWidth, int scaledHeight) {
 		if (!(screen instanceof HandledScreen<?> handledScreen)) {
 			return;
@@ -59,6 +69,8 @@ public final class ContainerScreenButtons {
 		if (target == null) {
 			return;
 		}
+		// 只写不读阶段：容器界面打开时（客户端线程）自动把该容器记录进坐标/UUID 状态表
+		recordContainerState(target);
 		// 注意：Screen 再次显示（如从 ConfigTableScreen 关闭返回）时，原版 Screen.init 会走
 		// initTabNavigation() -> clearAndInit() -> clearChildren()，清空之前的按钮；
 		// 因此这里每次 AFTER_INIT 都必须重新注入，而不能因为“注入过”就跳过。

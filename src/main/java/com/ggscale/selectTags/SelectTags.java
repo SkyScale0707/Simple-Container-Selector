@@ -17,6 +17,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import com.ggscale.SimpleContainerSelector;
+import com.ggscale.containers.ContainerTags;
 
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -35,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
  * @class SelectTags : 选择标签的全局管理器（单例），负责标签的 CRUD、查询与 JSON 持久化。
  * 
  *
- * @details 该文档由Claude Code 编写，用于说明 <code>SelectTags</code> 的设计与使用。
+ * @details 该文档由 Claude Code 编写，用于说明 <code>SelectTags</code> 的设计与使用。
  *          <p>
  *          <code>SelectTags</code> 以一个有序的 <code>LinkedHashMap</code> 维护全部
  *          {@link SelectTag}。标签数据属于<b>游戏级配置</b>（跨存档/跨服务器共享，不写入世界存档），
@@ -233,6 +234,8 @@ public class SelectTags {
 			}
 			root.add(JSON_TAGS, tagsArray);
 			Files.writeString(path, GSON.toJson(root) + "\n", StandardCharsets.UTF_8);
+			// 随 selectortags.json 写入：同步把两份容器状态文件（只写不读）落盘
+			ContainerTags.saveContainerStateFiles();
 		} catch (IOException e) {
 			SimpleContainerSelector.LOGGER.error("保存分类标签配置失败：{}", path, e);
 		}
@@ -242,7 +245,7 @@ public class SelectTags {
 	 * @brief 立即将当前标签表写回配置文件（显式保存）。
 	 *
 	 * @details 用于 GUI 点击「保存并应用（CRLF）」等需要明确落盘的时机；
-	 * 与每次 CRUD 自动调用的内部保存等价。
+	 *          与每次 CRUD 自动调用的内部保存等价。
 	 */
 	public void saveNow() {
 		save();
