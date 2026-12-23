@@ -15,14 +15,17 @@ Simple Container Selector 是一个容器物品分类整理模组：玩家可以
 
 - `config/simple-container-selector/selectortags.json`：全局分类标签
 - `config/simple-container-selector/containertags.json`：方块容器状态，键为 `dimension + "x,y,z"`
-- `config/simple-container-selector/containerentitytags.json`：实体容器状态，键为 `dimension + uuid`
+- `config/simple-container-selector/containerentitytags.json`：实体容器状态，以 `uuid` 为持久身份（`dimension` 仅记录最近位置）
 
 客户端通过 Mixin 记录右键容器交互，并在容器界面初始化时校验界面类型、行数和距离后定位当前容器。大箱子会自动归一化到原版 `FIRST`（RIGHT）主半箱。
+
+实体容器状态以 `uuid` 作为实体存在期间的持久身份：攻击、移动、离开追踪范围、区块卸载和维度变化都不会删除数据；仅在实体真正被移除（`Entity.remove` 且 `RemovalReason.shouldDestroy()`）时由服务端侧的公共 Mixin 清理对应 UUID 记录。
 
 ## 已知限制
 
 - 容器绑定保存在客户端本地；同一存档跨会话有效，但删除并重建同坐标容器可能继承旧绑定。
 - 尚未实现 C2S/S2C 网络同步；专用服务器场景下 `/selecttags` 指令与客户端 GUI 各自读取本侧配置。
+- 实体真正被移除时的自动清理由服务端侧的公共 Mixin 执行；专用服务器未安装本模组时，客户端无法可靠区分实体销毁与区块卸载，因此会保留旧 UUID 记录。
 - 未在真实游戏客户端中进行自动化集成测试；本版本已通过 `./gradlew build --offline` 编译与打包。
 
 ## LICENSE

@@ -3,7 +3,8 @@
 	"package": "com.ggscale.mixin",
 	"compatibilityLevel": "JAVA_17",
 	"mixins": [
-		"DoubleInventoryAccessor"
+		"DoubleInventoryAccessor",
+		"EntityRemovalMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

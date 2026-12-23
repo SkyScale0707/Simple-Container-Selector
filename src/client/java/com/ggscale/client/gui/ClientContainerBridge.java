@@ -61,7 +61,7 @@ public final class ClientContainerBridge {
 	/** 记录一次受支持的实体容器右键交互；传入不支持的实体会清空旧记录。 */
 	public static void recordEntityInteraction(@Nullable World world, @Nullable Entity entity) {
 		clearPending();
-		if (world == null || entity == null || !world.isClient || entity.isRemoved()
+		if (world == null || entity == null || !world.isClient || entity.isRemoved() || !entity.isAlive()
 				|| !ContainerTags.isSupported(entity)) {
 			return;
 		}

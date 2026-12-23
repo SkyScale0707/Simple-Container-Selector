@@ -76,7 +76,10 @@ public final class ContainerTags {
 	public record ContainerPositionAndState(String dimension, String worldpos, String idThatUsed, boolean tagMode) {
 	}
 
-	/** 实体容器的状态条目（对应 containerentitytags.json 中 {@code entities} 数组的一项）。 */
+	/**
+	 * 实体容器的状态条目（对应 containerentitytags.json 中 {@code entities} 数组的一项）。
+	 * {@code uuid} 是实体存在期间的持久身份；{@code dimension} 仅记录最近所在维度，不参与查找。
+	 */
 	public record ContainerEntityAndState(String dimension, String uuid, String idThatUsed, boolean tagMode) {
 	}
 
@@ -205,7 +208,7 @@ public final class ContainerTags {
 
 	@Nullable
 	public static Identifier getTag(@Nullable Entity entity) {
-		if (entity == null || !isSupported(entity)) {
+		if (entity == null || entity.isRemoved() || !entity.isAlive() || !isSupported(entity)) {
 			return null;
 		}
 		return getTag(entity.getWorld(), entity.getUuid());
@@ -218,7 +221,7 @@ public final class ContainerTags {
 	}
 
 	public static boolean setTag(@Nullable Entity entity, @Nullable Identifier tagId) {
-		if (entity == null || !isSupported(entity)) {
+		if (entity == null || entity.isRemoved() || !entity.isAlive() || !isSupported(entity)) {
 			return false;
 		}
 		return setTag(entity.getWorld(), entity.getUuid(), tagId);
@@ -233,14 +236,14 @@ public final class ContainerTags {
 	}
 
 	public static boolean isTagModeEnabled(@Nullable Entity entity) {
-		if (entity == null || !isSupported(entity)) {
+		if (entity == null || entity.isRemoved() || !entity.isAlive() || !isSupported(entity)) {
 			return false;
 		}
 		return isTagModeEnabled(entity.getWorld(), entity.getUuid());
 	}
 
 	public static boolean setTagModeEnabled(@Nullable Entity entity, boolean enabled) {
-		if (entity == null || !isSupported(entity)) {
+		if (entity == null || entity.isRemoved() || !entity.isAlive() || !isSupported(entity)) {
 			return false;
 		}
 		return setTagModeEnabled(entity.getWorld(), entity.getUuid(), enabled);
@@ -322,7 +325,7 @@ public final class ContainerTags {
 	}
 
 	// ---------------------------------------------------------------------
-	// 实体容器：dimension + uuid
+	// 实体容器：UUID（实体存在期间的持久身份）
 	// ---------------------------------------------------------------------
 
 	@Nullable
@@ -330,7 +333,7 @@ public final class ContainerTags {
 		if (world == null || uuid == null) {
 			return null;
 		}
-		ContainerEntityAndState state = findEntityState(dimensionId(world), uuid.toString());
+		ContainerEntityAndState state = findEntityState(uuid.toString());
 		return state == null ? null : parseIdentifier(state.idThatUsed());
 	}
 
@@ -343,7 +346,7 @@ public final class ContainerTags {
 		}
 		String dimension = dimensionId(world);
 		String uuidString = uuid.toString();
-		ContainerEntityAndState existing = findEntityState(dimension, uuidString);
+		ContainerEntityAndState existing = findEntityState(uuidString);
 		ContainerEntityAndState updated = new ContainerEntityAndState(
 				dimension, uuidString, tagId == null ? "" : tagId.toString(),
 				existing != null && existing.tagMode());
@@ -359,7 +362,7 @@ public final class ContainerTags {
 		if (world == null || uuid == null) {
 			return false;
 		}
-		ContainerEntityAndState state = findEntityState(dimensionId(world), uuid.toString());
+		ContainerEntityAndState state = findEntityState(uuid.toString());
 		return state != null && state.tagMode();
 	}
 
@@ -369,7 +372,7 @@ public final class ContainerTags {
 		}
 		String dimension = dimensionId(world);
 		String uuidString = uuid.toString();
-		ContainerEntityAndState existing = findEntityState(dimension, uuidString);
+		ContainerEntityAndState existing = findEntityState(uuidString);
 		ContainerEntityAndState updated = new ContainerEntityAndState(
 				dimension, uuidString, existing == null ? "" : existing.idThatUsed(), enabled);
 		if (existing == null) {
@@ -429,14 +432,14 @@ public final class ContainerTags {
 		return saveContainerPositionStates();
 	}
 
-	/** 把指定实体容器所在实体的状态写入 containerentitytags.json。 */
+	/** 把指定实体容器所在实体的状态写入 containerentitytags.json；UUID 是实体存在期间的持久主键。 */
 	public static synchronized boolean containerEntityUuidSet(@Nullable World world, @Nullable Entity entity) {
-		if (world == null || entity == null || entity.isRemoved() || !isSupported(entity)) {
+		if (world == null || entity == null || entity.isRemoved() || !entity.isAlive() || !isSupported(entity)) {
 			return false;
 		}
 		String dimension = dimensionId(world);
 		String uuid = entity.getUuidAsString();
-		if (findEntityState(dimension, uuid) != null) {
+		if (findEntityState(uuid) != null) {
 			return true;
 		}
 		ENTITY_STATES.add(new ContainerEntityAndState(dimension, uuid, "", false));
@@ -449,15 +452,13 @@ public final class ContainerTags {
 		return Collections.unmodifiableList(new ArrayList<>(ENTITY_STATES));
 	}
 
-	/** 删除被摧毁/移除的实体容器在 containerentitytags.json 中对应的条目（幂等）。 */
+	/** 删除已不再存在的实体容器在 containerentitytags.json 中对应的条目（幂等）。 */
 	public static synchronized boolean deleteContainerEntityTags(@Nullable World world, @Nullable UUID uuid) {
 		if (world == null || uuid == null) {
 			return false;
 		}
-		String dimension = dimensionId(world);
 		String uuidString = uuid.toString();
-		boolean removed = ENTITY_STATES.removeIf(state -> state.dimension().equals(dimension)
-				&& state.uuid().equals(uuidString));
+		boolean removed = ENTITY_STATES.removeIf(state -> state.uuid().equals(uuidString));
 		if (!removed) {
 			return true;
 		}
@@ -561,9 +562,18 @@ public final class ContainerTags {
 				}
 				String idThatUsed = getString(entry, JSON_ID_THAT_USED);
 				boolean tagMode = getBoolean(entry, JSON_TAG_MODE);
-				if (findEntityState(dimension, uuid) == null) {
-					ENTITY_STATES.add(new ContainerEntityAndState(
-							dimension, uuid, idThatUsed == null ? "" : idThatUsed, tagMode));
+				String normalizedId = idThatUsed == null ? "" : idThatUsed;
+				int existingIndex = findEntityStateIndex(uuid);
+				if (existingIndex < 0) {
+					ENTITY_STATES.add(new ContainerEntityAndState(dimension, uuid, normalizedId, tagMode));
+				} else {
+					// 兼容旧版按 dimension + uuid 写入时可能产生的重复条目：
+					// UUID 是实体身份，合并为一个条目；优先保留非空标签，tag_mode 取 OR。
+					ContainerEntityAndState existing = ENTITY_STATES.get(existingIndex);
+					String mergedId = normalizedId.isEmpty() ? existing.idThatUsed() : normalizedId;
+					boolean mergedMode = existing.tagMode() || tagMode;
+					ENTITY_STATES.set(existingIndex,
+							new ContainerEntityAndState(dimension, uuid, mergedId, mergedMode));
 				}
 			}
 		} catch (Exception e) {
@@ -651,13 +661,18 @@ public final class ContainerTags {
 	}
 
 	@Nullable
-	private static ContainerEntityAndState findEntityState(String dimension, String uuid) {
-		for (ContainerEntityAndState state : ENTITY_STATES) {
-			if (state.dimension().equals(dimension) && state.uuid().equals(uuid)) {
-				return state;
+	private static ContainerEntityAndState findEntityState(String uuid) {
+		int index = findEntityStateIndex(uuid);
+		return index < 0 ? null : ENTITY_STATES.get(index);
+	}
+
+	private static int findEntityStateIndex(String uuid) {
+		for (int i = ENTITY_STATES.size() - 1; i >= 0; i--) {
+			if (ENTITY_STATES.get(i).uuid().equals(uuid)) {
+				return i;
 			}
 		}
-		return null;
+		return -1;
 	}
 
 	@Nullable

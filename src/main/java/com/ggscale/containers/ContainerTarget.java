@@ -16,7 +16,7 @@ import net.minecraft.world.World;
  *
  * <p>客户端 {@link net.minecraft.screen.ScreenHandler} 内只有 {@code SimpleInventory}，
  * 不携带方块坐标或实体 UUID。因此本类只保存客户端交互阶段记录下来的目标位置 / 实体引用，
- * 再由 {@link ContainerTags} 按 {@code dimension + worldpos/uuid} 读写 JSON 状态。</p>
+ * 再由 {@link ContainerTags} 按方块 {@code dimension + worldpos}、实体 {@code uuid} 读写 JSON 状态。</p>
  */
 public final class ContainerTarget {
 	@Nullable
@@ -48,7 +48,7 @@ public final class ContainerTarget {
 	/** 从客户端世界中的实体容器创建目标；不支持的实体返回 null。 */
 	@Nullable
 	public static ContainerTarget ofEntity(@Nullable World world, @Nullable Entity entity) {
-		if (world == null || entity == null || entity.isRemoved() || !ContainerTags.isSupported(entity)) {
+		if (world == null || entity == null || entity.isRemoved() || !entity.isAlive() || !ContainerTags.isSupported(entity)) {
 			return null;
 		}
 		return new ContainerTarget(world, null, entity);
