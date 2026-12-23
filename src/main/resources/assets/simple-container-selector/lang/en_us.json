@@ -1,8 +1,8 @@
 {
 	"gui.simple-container-selector.status.on": "Tag mode: §aALLOWED",
 	"gui.simple-container-selector.status.off": "Tag mode: §cNOT ALLOWED",
-	"gui.simple-container-selector.allow_selector.tooltip.on": "Tag mode is ON. §7 Click to toggle.",
-	"gui.simple-container-selector.allow_selector.tooltip.off": "Tag mode is OFF. §7 Click to toggle.",
+	"gui.simple-container-selector.allow_selector.tooltip.on": "Tag mode is §aON§r. §7 Click to toggle.",
+	"gui.simple-container-selector.allow_selector.tooltip.off": "Tag mode is §cOFF§r. §7 Click to toggle.",
 	"gui.simple-container-selector.add_tags.tooltip.none": "Manage / select tags §7(none assigned)",
 	"gui.simple-container-selector.add_tags.tooltip.current": "Manage / select tags §7(current: %s)",
 	"gui.simple-container-selector.deposit.tooltip": "Deposit items by tag",

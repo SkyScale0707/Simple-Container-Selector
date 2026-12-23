@@ -1,8 +1,8 @@
 {
 	"gui.simple-container-selector.status.on": "标签模式：§a允许",
 	"gui.simple-container-selector.status.off": "标签模式：§c不允许",
-	"gui.simple-container-selector.allow_selector.tooltip.on": "按标签分类模式：已开启 §7点击关闭",
-	"gui.simple-container-selector.allow_selector.tooltip.off": "按标签分类模式：已关闭 §7点击开启",
+	"gui.simple-container-selector.allow_selector.tooltip.on": "按标签分类模式：§a已开启§r §7点击关闭",
+	"gui.simple-container-selector.allow_selector.tooltip.off": "按标签分类模式：§c已关闭§r §7点击开启",
 	"gui.simple-container-selector.add_tags.tooltip.none": "管理标签 §7当前容器未设置标签，点击打开标签配置",
 	"gui.simple-container-selector.add_tags.tooltip.current": "管理标签 §7当前：%s §7点击打开标签配置",
 	"gui.simple-container-selector.deposit.tooltip": "按标签存入 §7将背包中属于当前标签的物品移入容器",
