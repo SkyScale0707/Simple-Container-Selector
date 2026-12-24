@@ -1,0 +1,39 @@
+{
+	"schemaVersion": 1,
+	"id": "simple-container-selector",
+	"version": "${version}",
+	"name": "Simple Container Selector",
+	"description": "A Mod that allows you to tag containers with an item category and swiftly deposit matching items from your inventory with one click. 这是一个允许通过给容器标记'物品标签',并通过一次点击将匹配的物品从您的库存中快速存入容器的模组. ",
+	"authors": [
+		"SkyScale0707"
+	],
+	"contact": {
+		"homepage": "https://github.com/SkyScale0707/Simple-Container-Selector",
+		"issue": "https://github.com/SkyScale0707/Simple-Container-Selector/issues",
+		"bilibili": "https://space.bilibili.com/3546920156924294"
+	},
+	"license": "MIT",
+	"icon": "assets/simple-container-selector/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.ggscale.SimpleContainerSelector"
+		],
+		"client": [
+			"com.ggscale.client.SimpleContainerSelectorClient"
+		]
+	},
+	"mixins": [
+		"simple-container-selector.mixins.json",
+		{
+			"config": "simple-container-selector.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": "依据实际fabricloader版本填写",
+		"minecraft": "依据实际minecraft版本填写",
+		"java": "依据实际minecraft版本填写",
+		"fabric-api": "*"
+	}
+}
